@@ -7,7 +7,7 @@ import unittest
 import shutil
 from PIL import Image, ImageChops
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import DecodedStreamObject, NameObject
+from pypdf.generic import ContentStream, DecodedStreamObject, NameObject
 
 PROJECT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('worker', PROJECT / 'PdfWorker/pdf_worker.py')
@@ -71,6 +71,27 @@ class MultiArtboardTests(unittest.TestCase):
         self.assertAlmostEqual(float(PdfReader(output).pages[1].trimbox.width) / worker.MM, 160, places=4)
         output, _ = self.generate(SourceSizingMode='FIXED_SIZE', TargetWidthMm=160)
         self.assertAlmostEqual(float(PdfReader(output).pages[1].trimbox.height) / worker.MM, 240, places=4)
+
+    def test_reduced_save_scales_all_pdf_pages_and_preserves_spot_colors(self):
+        source, _ = self.generate(OutputRipScale=10, EdgeLeftMm=2, EdgeBottomMm=3)
+        original_bytes = source.read_bytes()
+        destination = self.root / 'reduced.pdf'
+        result = worker.execute(dict(Operation='scale_down', SourcePath=str(source), OutputPath=str(destination)))
+        self.assertEqual(result['PageCount'], 2)
+        self.assertEqual(result['OutputRipScale'], 100)
+        original = PdfReader(source)
+        reduced = PdfReader(destination)
+        self.assertEqual(reduced.metadata['/PineTreeRipScale'], '100')
+        for before, after in zip(original.pages, reduced.pages):
+            for box in ('mediabox', 'cropbox', 'trimbox', 'bleedbox', 'artbox'):
+                for coordinate, scaled in zip(getattr(before, box), getattr(after, box)):
+                    self.assertAlmostEqual(float(scaled), float(coordinate)/10, places=5)
+            self.assertTrue(worker.has_thru(after['/Resources']))
+            operations = ContentStream(after.get_contents(), reduced).operations
+            matrix = next(args for args, op in operations if op == b'cm')
+            self.assertEqual(list(map(float, matrix)), [.1, 0, 0, .1, 0, 0])
+            self.assertTrue(any(op == b'S' for _, op in operations))
+        self.assertEqual(source.read_bytes(), original_bytes)
 
     def test_invalid_second_page_reports_number(self):
         with self.assertRaisesRegex(ValueError, '대지 2:'):

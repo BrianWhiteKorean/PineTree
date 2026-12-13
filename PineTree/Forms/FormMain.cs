@@ -1,6 +1,9 @@
 ﻿using System;
 using System.ComponentModel;
+using System.Data;
+using System.Diagnostics;
 using System.Drawing;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using PineTree.UserControls;
 using PineTree.Dialogs;
@@ -17,6 +20,7 @@ namespace PineTree.Forms
         private Button _modeButton;
         private Panel _rightModeSwitchPanel;
         private bool _isManagementMode = true;
+        private Task<DataTable> _prefetchedOrderCombos;
 
         protected override CreateParams CreateParams
         {
@@ -58,6 +62,8 @@ namespace PineTree.Forms
             _managementContainer.Dock = DockStyle.Fill;
             panel1.Controls.Add(_managementContainer);
             InitializeModeControls();
+
+            Text = "소나무그래픽 - Ver. 0.86[20261209_1]";
         }
 
         private void InitializeModeControls()
@@ -143,28 +149,15 @@ namespace PineTree.Forms
                 }
 
                 if (discardedContainer != null && discardedContainer.HasDraftChanges &&
-                    MessageBox.Show(this, "현재 작업을 초기화하고 관리모드로 돌아갑니다. 계속할까요?", "화면 전환",
+                    MessageBox.Show(this, "현재 작업을 초기화하고 관리모드로 돌아갑니다. 계속할까요?\r\n\r\n(초기화하지 않고 관리모드로 돌아가려면 다른 버튼을 이용하세요)", "화면 전환",
                         MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                     return;
 
-                bool previousWaitCursor = UseWaitCursor;
-                Cursor previousCursor = Cursor.Current;
-                try
+                SetManagementMode(!_isManagementMode);
+                if (discardedContainer != null)
                 {
-                    UseWaitCursor = true;
-                    Cursor.Current = Cursors.WaitCursor;
-                    SetManagementMode(!_isManagementMode);
-                    if (discardedContainer != null)
-                    {
-                        _designModeContainer = null;
-                        discardedContainer.Dispose();
-                    }
-                    Update();
-                }
-                finally
-                {
-                    UseWaitCursor = previousWaitCursor;
-                    Cursor.Current = previousCursor;
+                    _designModeContainer = null;
+                    discardedContainer.Dispose();
                 }
             }
             catch (Exception ex)
@@ -186,18 +179,11 @@ namespace PineTree.Forms
 
         private void SetManagementMode(bool managementMode)
         {
-            if (!managementMode && _designModeContainer == null)
-            {
-                _designModeContainer = new UcDesignModeContainer();
-                _designModeContainer.OrderSaved += DesignModeContainer_OrderSaved;
-                _designModeContainer.ManagementModeRequested += DesignModeContainer_ManagementModeRequested;
-                _designModeContainer.Visible = false;
-                panel1.Controls.Add(_designModeContainer);
-            }
-
             panel1.SuspendLayout();
             try
             {
+                if (!managementMode) EnsureDesignModeContainer();
+                if (!managementMode) Debug.WriteLine("[DesignMode] Applying design layout");
                 _managementContainer.Visible = managementMode;
                 if (_designModeContainer != null) _designModeContainer.Visible = !managementMode;
                 Control activeContainer = managementMode ? (Control)_managementContainer : _designModeContainer;
@@ -214,6 +200,34 @@ namespace PineTree.Forms
             finally
             {
                 panel1.ResumeLayout(true);
+            }
+            if (!managementMode) Debug.WriteLine("[DesignMode] Design layout ready for painting");
+        }
+
+        private void EnsureDesignModeContainer()
+        {
+            if (_designModeContainer != null) return;
+
+            Debug.WriteLine("[DesignMode] Creating designer controls");
+            var container = new UcDesignModeContainer(_prefetchedOrderCombos) { Visible = false };
+            container.OrderSaved += DesignModeContainer_OrderSaved;
+            container.ManagementModeRequested += DesignModeContainer_ManagementModeRequested;
+            panel1.Controls.Add(container);
+            _designModeContainer = container;
+            _prefetchedOrderCombos = null;
+            Debug.WriteLine("[DesignMode] Designer controls created");
+        }
+
+        private static async Task<DataTable> PrefetchOrderCombosAsync()
+        {
+            try
+            {
+                return await Task.Run(CommonCodeRepository.GetOrderEntryItems).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("주문 공통코드 사전 조회 실패: {0}", ex.GetType().Name);
+                return null;
             }
         }
 
@@ -254,6 +268,15 @@ namespace PineTree.Forms
                     container.RefreshUserInfo();
                 }
             }
+
+            _prefetchedOrderCombos = PrefetchOrderCombosAsync();
+            Disposed += async delegate
+            {
+                Task<DataTable> pending = _prefetchedOrderCombos;
+                if (pending == null) return;
+                _prefetchedOrderCombos = null;
+                (await pending.ConfigureAwait(false))?.Dispose();
+            };
         }
     }
 }

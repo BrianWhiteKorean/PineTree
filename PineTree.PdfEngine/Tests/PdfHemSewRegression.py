@@ -55,6 +55,24 @@ class HemTests(unittest.TestCase):
                         center = image.getpixel((image.width//2, image.height//2))
                         self.assertGreater(center[0], 240); self.assertLess(center[1], 20)
                         image.close(); bitmap.close(); pg.close()
+    def test_design_line_follows_visible_image_and_keeps_outer_guide_black(self):
+        for height, image_bottom, colors in (
+            (120, 15, [[1, 0, 0, 0], [0, 0, 0, 1]]),
+            (160, 35, [[0, 0, 0, 1], [1, 0, 0, 0], [0, 0, 0, 1]]),
+        ):
+            with self.subTest(height=height):
+                result, reader, _ = self.generate(
+                    TargetHeightMm=height, HemSewPasses=[dict(DesignLineColor="#00FFFF")])
+                self.assertAlmostEqual(result["OutputHeightMm"], height+30)
+                ops = ContentStream(reader.pages[0].get_contents(), reader).operations
+                strokes = [(i, list(values)) for i, (values, op) in enumerate(ops) if op == b"K"]
+                self.assertEqual([color for _, color in strokes], colors)
+                design_index = next(i for i, color in strokes if color == [1, 0, 0, 0])
+                rect, operator = ops[design_index+2]
+                self.assertEqual(operator, b"re")
+                for actual, expected in zip(rect, (15, image_bottom, 180, 120)):
+                    self.assertAlmostEqual(float(actual)/worker.MM, expected, places=5)
+
     def test_compose_marks_cut_and_image_expansion(self):
         result, reader, _ = self.generate(10, MakeHole=True, MakeCutline=True, CutInsetsFromPage=True,
                                         CutInsetLeftMm=5, CutInsetRightMm=5, CutInsetTopMm=5, CutInsetBottomMm=5,
@@ -68,6 +86,6 @@ class HemTests(unittest.TestCase):
             if passes is None: continue  # Null follows the legacy default empty list.
             with self.subTest(passes=passes):
                 with self.assertRaises(ValueError): self.generate(HemSewPasses=passes)
-        with self.assertRaises(ValueError): self.generate(TargetWidthMm=14400)
+        with self.assertRaises(ValueError): self.generate(TargetWidthMm=20000)
 
 if __name__ == '__main__': unittest.main(verbosity=2)

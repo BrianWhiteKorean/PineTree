@@ -65,7 +65,7 @@ namespace PineTree.UserControlsOrder
                 for(int i=0;i<_postProcesses.Count;i++) {
                     var item = _postProcesses[i]; item.SeqNo = i+1; int row = i + FGrid1.Rows.Fixed;
                     FGrid1[row, "SeqNo"] = item.SeqNo; FGrid1[row,"ProcessName"] = item.ProcessName;
-                    FGrid1[row,"Summary"] = item.SummaryForImage(FinishedWidthMm(), FinishedHeightMm(), PdfImageWidthMm, PdfImageHeightMm); FGrid1[row,"Delete"] = "삭제";
+                    FGrid1[row,"Summary"] = item.SummaryForImage(FinishedWidthMm(), FinishedHeightMm(), PdfImageWidthMm, PdfImageHeightMm, cutlineFromImage: true); FGrid1[row,"Delete"] = "삭제";
                     FGrid1.Rows[row].UserData = item;
                 }
                 if (_postProcesses.Count > 0) FGrid1.Row = Math.Max(FGrid1.Rows.Fixed, Math.Min(selected,FGrid1.Rows.Count-1));
@@ -80,8 +80,9 @@ namespace PineTree.UserControlsOrder
                 case "HOLE": return new Dlg후가공공통_타공마크(setting, FinishedWidthMm(), FinishedHeightMm(), PdfImageWidthMm, PdfImageHeightMm, sourceScaleDivisor);
                 case "WOOD": return new Dlg현수막_좌우각목(setting, sourceScaleDivisor);
                 case "WOOD_TB": return new Dlg현수막_상하각목(setting, sourceScaleDivisor);
-                case "POLE_SEW": return new Dlg현수막_봉미싱(setting, sourceScaleDivisor);
+                case "POLE_SEW": return new Dlg후가공공통_봉미싱(setting, sourceScaleDivisor);
                 case "HEM_SEW": return new Dlg현수막_사방시접미싱(setting, sourceScaleDivisor);
+                case "LOOP_SEW": return new Dlg후가공공통_끈고리미싱(setting, PdfImageWidthMm, PdfImageHeightMm);
                 case "BAND_SEW": return new Dlg현수막_밴드미싱(setting, sourceScaleDivisor);
                 case "ROPE_SEW": return new Dlg현수막_사방줄미싱(setting, sourceScaleDivisor);
                 case "CUT": return new Dlg후가공공통_재단선(setting, 0m, sourceScaleDivisor);
@@ -93,8 +94,11 @@ namespace PineTree.UserControlsOrder
             if(_generating || cbWork.SelectedIndex < 0) return;
             string code = OrderPostProcessSetting.CodeForName(cbWork.SelectedOption.Text);
             int existing = _postProcesses.FindIndex(x => x.ProcessCode == code);
-            if((code == "CUT" || code == "HOLE" || code == "WOOD" || code == "WOOD_TB") && existing >= 0) { EditPostProcess(existing); return; }
-            var setting = code == "HOLE" ? Dlg후가공공통_타공마크.CreateEmptySetting() : OrderPostProcessSetting.Create(code);
+            if((code == "CUT" || code == "HOLE" || code == "WOOD" || code == "WOOD_TB" || code == "LOOP_SEW") && existing >= 0) { EditPostProcess(existing); return; }
+            var setting = code == "HOLE" ? Dlg후가공공통_타공마크.CreateEmptySetting()
+                : code == "CUT" ? Dlg후가공공통_재단선.CreateDefaultSetting()
+                : code == "LOOP_SEW" ? Dlg후가공공통_끈고리미싱.CreateEmptySetting()
+                : OrderPostProcessSetting.Create(code);
             using(var dialog = CreatePostProcessDialog(setting)) {
                 if(dialog.ShowDialog(this) != DialogResult.OK) return;
                 CommitPostProcess(-1, ((IPostProcessDialog)dialog).Setting);
@@ -153,10 +157,13 @@ namespace PineTree.UserControlsOrder
             foreach(var item in _postProcesses) {
                 var p = item.Parameters;
                 if(item.ProcessCode == "CUT") {
-                    settings.MakeCutline = !_sourceHasCutline;
+                    settings.MakeCutline = !_sourceHasCutline && p.HasImageCutline();
                     settings.CutlineColorMode = p.ColorMode;
-                    settings.LineWidthMm = (double)p.LineWidthMm; settings.SpotColorName = p.SpotColorName;
-                    settings.CutInsetsFromPage = settings.CutlineBySide = p.HasCutInsets();
+                    settings.LineWidthMm = (double)p.LineWidthMm;
+                    settings.SpotColorName = p.SpotColorName;
+                    settings.CutlineFromImage = settings.MakeCutline;
+                    settings.DrawOffsetCutline = p.ShowImageBorder;
+                    settings.ShowImageBorder = false; // 이미지 경계의 중복 선은 생성하지 않습니다.
                     settings.CutInsetTopMm = (double)(p.CutInsetTopMm ?? 0m);
                     settings.CutInsetBottomMm = (double)(p.CutInsetBottomMm ?? 0m);
                     settings.CutInsetLeftMm = (double)(p.CutInsetLeftMm ?? 0m);
@@ -196,11 +203,21 @@ namespace PineTree.UserControlsOrder
                     });
                 }
                 else if(item.ProcessCode == "HEM_SEW") {
-                    settings.HemSewPasses.Add(new PdfHemSewSettings {
-                        TypeCode = p.TypeCode, LineThicknessMm = (double)(.06m * PostProcessImageScale())
+                    settings.HemSewPasses.Add(p.ToHemSewSettings(PostProcessImageScale()));
+                }
+                else if(item.ProcessCode == "POLE_SEW") {
+                    settings.PoleSewPasses.Add(p.ToPoleSewSettings(PostProcessImageScale()));
+                }
+                else if(item.ProcessCode == "LOOP_SEW") {
+                    settings.LoopSew = p.ToLoopSewSettings();
+                }
+                else if(item.ProcessCode == "BAND_SEW") {
+                    settings.BandSewPasses.Add(new PdfBandSewSettings {
+                        MarginMm = (double)p.DimensionMm,
+                        LineThicknessMm = (double)(.06m * PostProcessImageScale()),
+                        LineColor = p.BandLineColor ?? "#000000"
                     });
                 }
-                // Other sewing PDF rules are pending customer confirmation.
             }
         }
         private void ExportLegacyFinishingSettings(BannerOrderEditorState state)

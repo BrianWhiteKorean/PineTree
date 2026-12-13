@@ -9,9 +9,17 @@ namespace PineTree.UserControls
 {
     public class UcMenu : UserControl
     {
+        private const int IconSize = 40;
+        private const int SpriteIconStep = 44;
+        private const int MenuItemHeight = 52;
+        private const int SubmenuItemHeight = 32;
+        private const int MenuTop = 86;
+
         private readonly List<MenuItemInfo> _items = new List<MenuItemInfo>();
         private readonly Dictionary<AppScreen, Panel> _itemPanels = new Dictionary<AppScreen, Panel>();
         private readonly Dictionary<AppScreen, PictureBox> _itemIcons = new Dictionary<AppScreen, PictureBox>();
+        private readonly Dictionary<AppScreen, Bitmap> _normalSpriteIcons = new Dictionary<AppScreen, Bitmap>();
+        private readonly Dictionary<AppScreen, List<Label>> _submenus = new Dictionary<AppScreen, List<Label>>();
         private AppScreen _selectedScreen = AppScreen.Main;
         private Label _userAvatar;
         private Label _userName;
@@ -46,29 +54,51 @@ namespace PineTree.UserControls
         public void SelectScreen(AppScreen screen)
         {
             _selectedScreen = screen;
+            AppScreen selectedParent = screen;
+            if (screen == AppScreen.PriceList || screen == AppScreen.PriceCustomer)
+                selectedParent = AppScreen.PriceManagement;
+            else if (screen == AppScreen.PriceItemsAccessory)
+                selectedParent = AppScreen.PriceItems;
 
             foreach (KeyValuePair<AppScreen, Panel> item in _itemPanels)
             {
-                item.Value.BackColor = item.Key == _selectedScreen
+                item.Value.BackColor = item.Key == selectedParent
                     ? UiTheme.MenuSelectedBackground
                     : UiTheme.MenuBackground;
 
                 PictureBox icon;
                 if (_itemIcons.TryGetValue(item.Key, out icon))
                 {
-                    icon.Image = GetMenuImage(item.Key, item.Key == _selectedScreen);
+                    icon.Image = item.Key == selectedParent ? GetSelectedMenuImage(item.Key) : GetNormalMenuImage(item.Key);
+                }
+            }
+
+            int top = MenuTop;
+            foreach (MenuItemInfo item in _items)
+            {
+                _itemPanels[item.Screen].Top = top;
+                top += MenuItemHeight;
+                if (!_submenus.TryGetValue(item.Screen, out List<Label> submenus)) continue;
+                bool expanded = item.Screen == selectedParent;
+                foreach (Label submenu in submenus)
+                {
+                    bool selected = ((MenuItemInfo)submenu.Tag).Screen == screen;
+                    submenu.Top = top;
+                    submenu.Visible = expanded;
+                    submenu.ForeColor = selected ? UiTheme.Accent : UiTheme.TextPrimary;
+                    if (expanded) top += SubmenuItemHeight;
                 }
             }
         }
 
         private void InitializeItems()
         {
-            _items.Add(new MenuItemInfo(AppScreen.Main, "메인 / 현황", "▦", null));
+            _items.Add(new MenuItemInfo(AppScreen.Main, "메인/현황", "▦", null));
             _items.Add(new MenuItemInfo(AppScreen.CustInfo, "고객정보", "○", null));
             _items.Add(new MenuItemInfo(AppScreen.PriceItems, "상품관리", "◇", null));
-            _items.Add(new MenuItemInfo(AppScreen.Order, "주문관리", "▤", "12"));
+            _items.Add(new MenuItemInfo(AppScreen.PriceManagement, "단가관리", "₩", null));
+            _items.Add(new MenuItemInfo(AppScreen.Order, "주문관리", "▤", null));
             _items.Add(new MenuItemInfo(AppScreen.Print, "출력물관리", "▣", null));
-            _items.Add(new MenuItemInfo(AppScreen.Process, "공정관리", "⌯", null));
             _items.Add(new MenuItemInfo(AppScreen.Settlement, "정산관리", "▥", null));
             _items.Add(new MenuItemInfo(AppScreen.Settings, "환경설정", "☼", null));
         }
@@ -90,14 +120,28 @@ namespace PineTree.UserControls
             logo.Size = new Size(190, 24);
             menuBody.Controls.Add(logo);
 
-            int top = 86;
-            foreach (MenuItemInfo item in _items)
+            Bitmap sprite = Resources.MenubarIcon_2;
+            Color spriteBackground = sprite.GetPixel(0, 0);
+            for (int index = 0; index < _items.Count; index++)
             {
-                Panel itemPanel = CreateMenuItem(item, top);
+                MenuItemInfo item = _items[index];
+                if (item.Screen != AppScreen.PriceManagement)
+                {
+                    var bounds = new Rectangle(0, index * SpriteIconStep, IconSize, IconSize);
+                    Bitmap icon = sprite.Clone(bounds, sprite.PixelFormat);
+                    icon.MakeTransparent(spriteBackground);
+                    _normalSpriteIcons.Add(item.Screen, icon);
+                }
+
+                Panel itemPanel = CreateMenuItem(item, MenuTop + index * MenuItemHeight);
                 menuBody.Controls.Add(itemPanel);
                 _itemPanels[item.Screen] = itemPanel;
-                top += 52;
             }
+
+            AddSubmenu(menuBody, AppScreen.PriceItems, AppScreen.PriceItems, "출력상품");
+            AddSubmenu(menuBody, AppScreen.PriceItems, AppScreen.PriceItemsAccessory, "부자재 및 악세사리");
+            AddSubmenu(menuBody, AppScreen.PriceManagement, AppScreen.PriceList, "상품별 단가");
+            AddSubmenu(menuBody, AppScreen.PriceManagement, AppScreen.PriceCustomer, "거래처별 적용 등급");
 
             Panel userPanel = CreateUserPanel();
             menuBody.Controls.Add(userPanel);
@@ -113,26 +157,47 @@ namespace PineTree.UserControls
             SelectScreen(_selectedScreen);
         }
 
+        private void AddSubmenu(Panel menuBody, AppScreen parent, AppScreen screen, string title)
+        {
+            var label = new Label
+            {
+                Text = "●  " + title,
+                Tag = new MenuItemInfo(screen, title, string.Empty, null),
+                Location = new Point(60, 0),
+                Size = new Size(UiTheme.MenuWidth - 60, SubmenuItemHeight),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("맑은 고딕", 9F),
+                Cursor = Cursors.Hand
+            };
+            label.Click += MenuItem_Click;
+            menuBody.Controls.Add(label);
+            if (!_submenus.TryGetValue(parent, out List<Label> submenus))
+            {
+                submenus = new List<Label>();
+                _submenus.Add(parent, submenus);
+            }
+            submenus.Add(label);
+        }
+
         private Panel CreateMenuItem(MenuItemInfo item, int top)
         {
             Panel panel = new Panel();
             panel.Location = new Point(0, top);
-            panel.Size = new Size(UiTheme.MenuWidth, 52);
+            panel.Size = new Size(UiTheme.MenuWidth, MenuItemHeight);
             panel.Cursor = Cursors.Hand;
             panel.Tag = item;
 
             Label accent = new Label();
             accent.BackColor = UiTheme.Accent;
             accent.Location = new Point(0, 0);
-            accent.Size = new Size(3, 52);
+            accent.Size = new Size(3, MenuItemHeight);
             panel.Controls.Add(accent);
 
             PictureBox icon = new PictureBox();
             icon.BackColor = Color.Transparent;
-            icon.Image = GetMenuImage(item.Screen, item.Screen == _selectedScreen);
             icon.SizeMode = PictureBoxSizeMode.Normal;
             icon.Location = new Point(12, 6);
-            icon.Size = new Size(40, 40);
+            icon.Size = new Size(IconSize, IconSize);
             panel.Controls.Add(icon);
             _itemIcons[item.Screen] = icon;
 
@@ -142,7 +207,7 @@ namespace PineTree.UserControls
             title.Font = new Font("맑은 고딕", 10F, FontStyle.Bold, GraphicsUnit.Point, 129);
             title.TextAlign = ContentAlignment.MiddleLeft;
             title.Location = new Point(62, 0);
-            title.Size = new Size(120, 52);
+            title.Size = new Size(120, MenuItemHeight);
             panel.Controls.Add(title);
 
             if (!string.IsNullOrWhiteSpace(item.BadgeText))
@@ -168,28 +233,46 @@ namespace PineTree.UserControls
             return panel;
         }
 
-        private static Bitmap GetMenuImage(AppScreen screen, bool selected)
+        private Bitmap GetNormalMenuImage(AppScreen screen)
+        {
+            return screen == AppScreen.PriceManagement ? Resources.단가관리_Normal : _normalSpriteIcons[screen];
+        }
+
+        private static Bitmap GetSelectedMenuImage(AppScreen screen)
         {
             switch (screen)
             {
                 case AppScreen.Main:
-                    return selected ? Resources.메인_Selected : Resources.메인_Normal;
+                    return Resources.메인_Selected;
                 case AppScreen.CustInfo:
-                    return selected ? Resources.고객정보_Selected : Resources.고객정보_Normal;
+                    return Resources.고객정보_Selected;
                 case AppScreen.PriceItems:
-                    return selected ? Resources.상품관리_Selected : Resources.상품관리_Normal;
+                    return Resources.상품관리_Selected;
+                case AppScreen.PriceManagement:
+                    return Resources.단가관리_Selected;
                 case AppScreen.Order:
-                    return selected ? Resources.주문관리_Selected : Resources.주문관리_Normal;
+                    return Resources.주문관리_Selected;
                 case AppScreen.Print:
-                    return selected ? Resources.출력물관리_Selected : Resources.출력물관리_Normal;
-                case AppScreen.Process:
-                    return selected ? Resources.공정관리_Selected : Resources.공정관리_Normal;
+                    return Resources.출력물관리_Selected;
                 case AppScreen.Settlement:
-                    return selected ? Resources.정산관리_Selected : Resources.정산관리_Normal;
+                    return Resources.정산관리_Selected;
                 case AppScreen.Settings:
-                    return selected ? Resources.환경설정_Selected : Resources.환경설정_Normal;
+                    return Resources.환경설정_Selected;
                 default:
                     return null;
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing)
+            {
+                foreach (Bitmap icon in _normalSpriteIcons.Values)
+                {
+                    icon.Dispose();
+                }
+                _normalSpriteIcons.Clear();
             }
         }
 

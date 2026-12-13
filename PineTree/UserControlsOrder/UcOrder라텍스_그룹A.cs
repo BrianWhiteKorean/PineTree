@@ -95,9 +95,15 @@ namespace PineTree.UserControlsOrder
             if (_sourceRevision != source.Revision)
             {
                 _sourceRevision = source.Revision;
-                _artboardStates.Clear(); _outputServerFile = null;
+                if (source.IsResizedSource)
+                {
+                    SaveWorkingSettings();
+                    foreach (var state in _artboardStates.Values) state.PrepareForSourceResize();
+                }
+                else _artboardStates.Clear();
+                _outputServerFile = null;
                 _sourceDetails = null; _appliedSourceData = null; _appliedSourcePage = -1;
-                ResetSourceMeasurements();
+                if (!source.IsResizedSource) ResetSourceMeasurements();
             }
             _workingPage = source.WorkingPage; _artboardCount = source.PageCount;
             var metadata = source.CurrentPage;
@@ -227,7 +233,7 @@ namespace PineTree.UserControlsOrder
                 WidthMm = WidthMm, HeightMm = HeightMm, Quantity = Quantity,
                 ZoomType = CaptureZoomType(), ZoomRate = ReadZoomRate(),
                 SourceRotationDegreesClockwise = _sourceRotationDegreesClockwise, SourceFlipHorizontal = _sourceFlipHorizontal,
-                FitMode = "CONTAIN",
+                FitMode = "CONTAIN", ResizeTarget = SelectedResizeMode.ToString(),
                 EdgeTopMm = (decimal)PdfNumber(tbEdgeTop, 0), EdgeBottomMm = (decimal)PdfNumber(tbEdgeBottom, 0),
                 EdgeLeftMm = (decimal)PdfNumber(tbEdgeLeft, 0), EdgeRightMm = (decimal)PdfNumber(tbEdgeRight, 0),
                 PostProcesses = OrderPostProcessSetting.CopyList(_postProcesses),
@@ -278,6 +284,10 @@ namespace PineTree.UserControlsOrder
             cbZoomType.DropDownStyle = InputComboBoxStyle.DropDownList;
             cbZoomType.SelectedOption = inputOption6;
             cbZoomType.SelectedIndexChanged += ZoomInputChanged;
+            cbResizeTarget.DropDownStyle = InputComboBoxStyle.DropDownList;
+            cbResizeTarget.SelectedIndex = 0;
+            cbResizeTarget.SelectedIndexChanged += PdfInputChanged;
+            cbResizeTarget.ToolTipText = "대지는 이미지 크기를 유지하고, 이미지는 대지 크기를 유지합니다. 대지 및 이미지는 둘 다 변경합니다. 대지를 벗어난 부분은 잘립니다.";
 
             _pdfSummary = string.Empty;
 
@@ -285,7 +295,7 @@ namespace PineTree.UserControlsOrder
             decimal[] defaults = { 0m, 0m, 0m, 0m, 0m, 0m };
             for (int i = 0; i < values.Length; i++)
             {
-                values[i].Minimum = 0;
+                values[i].Minimum = i < 2 ? 0 : -100000;
                 values[i].Maximum = 100000;
                 values[i].DecimalPlaces = 3;
                 values[i].Format = "#,##0.###";
@@ -298,13 +308,13 @@ namespace PineTree.UserControlsOrder
             tbEdgeAll.DecimalPlaces = tbEdgeTop.DecimalPlaces;
             tbEdgeAll.Format = tbEdgeTop.Format;
             tbEdgeAll.Value = 0m;
-            tbEdgeAll.ToolTipText = "모두 체크 시 상단·하단·좌측·우측에 이 값을 적용합니다(mm).";
+            tbEdgeAll.ToolTipText = "모두 체크 시 완성 출력물 기준 확장량(mm)을 상단·하단·좌측·우측에 적용합니다.";
             chkAll.CheckedChanged += ApplyAllEdges;
             tbEdgeAll.ValueChanged += ApplyAllEdges;
             tbTargetWidth.ToolTipText = "이미지 확장 전 가로(mm). 고정사이즈에서는 가로를 입력하면 세로가 자동 계산됩니다.";
             tbTargetHeight.ToolTipText = "이미지 확장 전 세로(mm). 원본의 가로·세로 비율로 자동 계산됩니다.";
             foreach (var edge in new[] { tbEdgeTop, tbEdgeBottom, tbEdgeLeft, tbEdgeRight })
-                edge.ToolTipText = "지정한 만큼 이미지 크기를 늘립니다(mm). 최종 가로 = 가로 + 좌측 + 우측, 최종 세로 = 세로 + 상단 + 하단";
+                edge.ToolTipText = "완성 출력물 기준으로 양수는 확대, 음수는 축소합니다. 1/10에서 15mm는 PDF에서 1.5mm입니다.";
             tbTargetWidth.DecimalPlaces = tbTargetHeight.DecimalPlaces = 0;
             tbTargetWidth.Format = tbTargetHeight.Format = "#,##0";
             inputNumericBox3.ReadOnly = true;
@@ -349,14 +359,14 @@ namespace PineTree.UserControlsOrder
             {
                 GenerateAllPages = false, SourcePageIndex = _workingPage,
                 SourceRotationDegreesClockwise = _sourceRotationDegreesClockwise, SourceFlipHorizontal = _sourceFlipHorizontal,
-                RoundSourceDimensionsBeforeScale = true,
+                RoundSourceDimensionsBeforeScale = ReadZoomRate() > 1m,
                 SourceSizingMode = UseSourceDimensionsForPdf ? CaptureZoomType() : "FIXED_SIZE", SourceScale = (double)ReadZoomRate(),
                 OutputRipScale = (double)ReadZoomRate(),
-                ExpandImage = true,
+                ExpandImage = true, StretchImageToTarget = ResizeImage,
                 TargetWidthMm = (double)PdfImageWidthMm, TargetHeightMm = (double)PdfImageHeightMm,
                 FitMode = "CONTAIN",
-                EdgeTopMm = PdfNumber(tbEdgeTop, 0), EdgeBottomMm = PdfNumber(tbEdgeBottom, 0),
-                EdgeLeftMm = PdfNumber(tbEdgeLeft, 0), EdgeRightMm = PdfNumber(tbEdgeRight, 0),
+                EdgeTopMm = PageEdge(tbEdgeTop), EdgeBottomMm = PageEdge(tbEdgeBottom),
+                EdgeLeftMm = PageEdge(tbEdgeLeft), EdgeRightMm = PageEdge(tbEdgeRight),
 
             };
             ApplyPostProcessesToPdf(settings);
@@ -408,8 +418,21 @@ namespace PineTree.UserControlsOrder
             }
         }
 
-        private decimal PdfImageWidthMm => UseSourceDimensionsForPdf ? RoundDimension(_sourceWidthMm) * ReadZoomRate() : WidthMm;
-        private decimal PdfImageHeightMm => UseSourceDimensionsForPdf ? RoundDimension(_sourceHeightMm) * ReadZoomRate() : HeightMm;
+        private ResizeMode SelectedResizeMode => cbResizeTarget.SelectedIndex == 2 ? ResizeMode.BOTH
+            : cbResizeTarget.SelectedIndex == 1 ? ResizeMode.IMAGE : ResizeMode.PAGE;
+        private bool ResizeImage => SelectedResizeMode != ResizeMode.PAGE;
+        private double PageEdge(InputNumericBox input) => SelectedResizeMode.PageEdge(PdfNumber(input, 0));
+
+        private decimal PdfImageWidthMm => (UseSourceDimensionsForPdf ? PdfSourceDimensionMm(_sourceWidthMm) : WidthMm)
+            + (ResizeImage ? (decimal)(PdfNumber(tbEdgeLeft, 0) + PdfNumber(tbEdgeRight, 0)) : 0m);
+        private decimal PdfImageHeightMm => (UseSourceDimensionsForPdf ? PdfSourceDimensionMm(_sourceHeightMm) : HeightMm)
+            + (ResizeImage ? (decimal)(PdfNumber(tbEdgeTop, 0) + PdfNumber(tbEdgeBottom, 0)) : 0m);
+
+        private decimal PdfSourceDimensionMm(decimal sourceMm)
+        {
+            decimal rate = ReadZoomRate();
+            return rate == 1m ? sourceMm : RoundDimension(sourceMm) * rate;
+        }
 
         private string CaptureZoomType()
         {
@@ -432,15 +455,15 @@ namespace PineTree.UserControlsOrder
             double width = PdfNumber(tbTargetWidth, 0);
             double height = PdfNumber(tbTargetHeight, 0);
             double finishedWidth = (double)FinishedWidthMm();
-            double outputWidth = finishedWidth + PdfNumber(tbEdgeLeft, 0) + PdfNumber(tbEdgeRight, 0);
+            double outputWidth = finishedWidth + PageEdge(tbEdgeLeft) + PageEdge(tbEdgeRight);
             double finishedHeight = (double)FinishedHeightMm();
-            double outputHeight = finishedHeight + PdfNumber(tbEdgeTop, 0) + PdfNumber(tbEdgeBottom, 0);
+            double outputHeight = finishedHeight + PageEdge(tbEdgeTop) + PageEdge(tbEdgeBottom);
             btnPreview.Enabled = !busy && !_inspecting && _sourceDetails != null;
             chkUpload.Enabled = !busy && !_inspecting;
             bool pageReady = !_inspecting;
             foreach (var input in new[] { tbEdgeTop, tbEdgeBottom, tbEdgeLeft, tbEdgeRight })
                 input.Enabled = !busy && pageReady;
-            chkAll.Enabled = tbEdgeAll.Enabled = !busy && pageReady;
+            chkAll.Enabled = tbEdgeAll.Enabled = cbResizeTarget.Enabled = !busy && pageReady;
             tbTargetWidth.Enabled = tbTargetHeight.Enabled = false;
             cbWork.Enabled = btnAdd.Enabled = FGrid1.Enabled = !busy && pageReady;
             cbZoomType.Enabled = !busy && !_inspecting && _sourceWidthMm > 0 && _sourceHeightMm > 0;
@@ -457,15 +480,21 @@ namespace PineTree.UserControlsOrder
             }
             try
             {
-                if (width <= 0 || height <= 0 || outputWidth > 14400 || outputHeight > 14400)
-                    throw new ArgumentException("완성 가로·세로는 양수이며 이미지 확장을 포함한 출력 크기는 14,400mm 이하여야 합니다.");
+                if (width <= 0 || height <= 0)
+                    throw new ArgumentException("완성 가로·세로는 양수여야 합니다.");
                 var hole = _postProcesses.Find(item => item.ProcessCode == "HOLE");
                 int markCount = hole == null ? 0 : hole.GetMarkCountForImage((decimal)finishedWidth, (decimal)finishedHeight, PdfImageWidthMm, PdfImageHeightMm);
-                _pdfSummary = string.Format("원본 {0:0.###} × {1:0.###} mm · 완성/재단 {2:0.###} × {3:0.###} mm · 최종 출력(이미지 확장 포함) {4:0.###} × {5:0.###} mm · 타공 {6}개 · 선택 대지 기준",
-                    _sourceWidthMm, _sourceHeightMm, finishedWidth, finishedHeight, outputWidth, outputHeight, markCount);
+                bool autoCutExpansion = !_sourceHasCutline && _postProcesses.Exists(item => item.ProcessCode == "CUT" && item.Parameters.HasImageCutline());
+                bool autoSewExpansion = _postProcesses.Exists(item => item.ProcessCode == "BAND_SEW" || item.ProcessCode == "POLE_SEW");
+                string sizeLabel = autoSewExpansion ? "후가공 자동 확장 전 대지"
+                    : autoCutExpansion ? "재단선 자동 확장 전 대지" : "최종 출력(이미지 확장 포함)";
+                _pdfSummary = string.Format("원본 {0:0.###} × {1:0.###} mm · 완성/재단 {2:0.###} × {3:0.###} mm · {7} {4:0.###} × {5:0.###} mm · 타공 {6}개 · 선택 대지 기준",
+                    _sourceWidthMm, _sourceHeightMm, finishedWidth, finishedHeight, outputWidth, outputHeight, markCount, sizeLabel);
+                _pdfSummary += " · 확장대상: " + cbResizeTarget.Text;
                 decimal ripScale = ReadZoomRate();
                 if (ripScale > 1m)
-                    _pdfSummary += $" · 전달 PDF {(decimal)outputWidth / ripScale:0.###} × {(decimal)outputHeight / ripScale:0.###} mm · RIP {ripScale:0.###}배";
+                    _pdfSummary += autoCutExpansion || autoSewExpansion ? $" · RIP {ripScale:0.###}배"
+                        : $" · 전달 PDF {(decimal)outputWidth / ripScale:0.###} × {(decimal)outputHeight / ripScale:0.###} mm · RIP {ripScale:0.###}배";
             }
             catch (ArgumentException ex) { _pdfSummary = ex.Message; }
             if (_artboardCount > 0) _pdfSummary += " · 대지 " + (_workingPage + 1) + " / " + _artboardCount;
@@ -546,6 +575,7 @@ namespace PineTree.UserControlsOrder
                 _sourceRotationDegreesClockwise = state.SourceRotationDegreesClockwise; _sourceFlipHorizontal = state.SourceFlipHorizontal;
                 _sourceWidthMm = state.SourceWidthMm; _sourceHeightMm = state.SourceHeightMm; _sourceHasCutline = state.SourceHasCutline;
                 cbZoomType.SelectedIndex = state.GetZoomSelectionIndex();
+                cbResizeTarget.SelectedIndex = state.ResizeTarget == "BOTH" ? 2 : state.ResizeTarget == "IMAGE" ? 1 : 0;
                 SetRestoredNumber(tbTargetWidth, state.WidthMm); SetRestoredNumber(tbTargetHeight, state.HeightMm);
                 _orderQuantity = Math.Max(0m, state.Quantity);
                 SetRestoredNumber(tbEdgeTop, state.EdgeTopMm); SetRestoredNumber(tbEdgeBottom, state.EdgeBottomMm);
@@ -561,6 +591,7 @@ namespace PineTree.UserControlsOrder
         {
             BannerOrderEditorState saved;
             bool exists = _artboardStates.TryGetValue(_workingPage, out saved);
+            if (exists) saved.ApplyResizedDimensions(metadata);
             ApplyWorkingInputs(exists ? saved : new BannerOrderEditorState { Quantity = 1, ZoomType = "ORIGINAL",
                 PostProcesses = new List<OrderPostProcessSetting>() });
             _sourceDetails = metadata.Details;
@@ -582,7 +613,7 @@ namespace PineTree.UserControlsOrder
             try
             {
                 var settings = ReadPdfGenerationSettings();
-                settings.Validate();
+                settings.ValidateInput();
                 string folder = Path.Combine(Path.GetTempPath(), "PineTreePdfPreview", Guid.NewGuid().ToString("N"));
                 output = Path.Combine(folder, Path.GetFileNameWithoutExtension(_sourcePath) + "_대지" + (_workingPage + 1) + "_출력용.pdf");
                 var result = await GeneratePreviewPdfAsync(output, settings);
@@ -614,7 +645,7 @@ namespace PineTree.UserControlsOrder
         private async Task<OrderDocumentResult> GeneratePdfCoreAsync(string output, PdfGenerationSettings settings, bool uploadToServer)
         {
             if (_generating || (_sourceDocument != null && _sourceDocument.OutputBusy) || _inspecting || _sourceDetails == null) throw new InvalidOperationException("원본파일을 먼저 선택해주세요.");
-            settings.Validate();
+            settings.ValidateInput();
             _serverUploadWarning = null;
             _generating = true;
             if (_sourceDocument != null) _sourceDocument.OutputBusy = true;
@@ -633,7 +664,7 @@ namespace PineTree.UserControlsOrder
                     uploadToServer = false;
                 }
                 _sourceProgress.ReportProgress("PDF 미리보기를 생성하는 중입니다…");
-                var result = await OrderDocumentService.GenerateAsync(_sourcePath, output, settings, _documentLifetime.Token);
+                var result = await DialogDocumentPreview.GenerateOutputAsync((IWin32Window)_sourceProgress ?? this, _sourcePath, output, settings, _documentLifetime.Token);
                 if (uploadToServer)
                 {
                     btnPreview.Text = "서버 업로드 중…";

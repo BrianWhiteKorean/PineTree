@@ -13,9 +13,23 @@ namespace PineTree.Classes
         public string ProcessCode { get; set; }
         public PostProcessParameters Parameters { get; set; } = new PostProcessParameters();
         [ScriptIgnore] public string ProcessName { get { return NameFor(ProcessCode); } }
-        public OrderPostProcessSetting Copy() { return new JavaScriptSerializer().Deserialize<OrderPostProcessSetting>(new JavaScriptSerializer().Serialize(this)); }
-        public static readonly string[] Codes = { "HOLE", "WOOD", "POLE_SEW", "HEM_SEW", "BAND_SEW", "ROPE_SEW", "CUT", "WOOD_TB", "AL_SCROLL" };
-        private static readonly string[] Names = { "타공", "좌우각목", "봉미싱", "사방시접미싱", "밴드미싱", "사방줄미싱", "재단", "상하각목", "족자및쫄대" };
+        public OrderPostProcessSetting Copy()
+        {
+            var serializer = new JavaScriptSerializer();
+            var copy = serializer.Deserialize<OrderPostProcessSetting>(serializer.Serialize(this));
+            if (copy.ProcessCode == "LOOP_SEW" && copy.Parameters?.LoopPlacements != null)
+            {
+                foreach (var placement in copy.Parameters.LoopPlacements)
+                {
+                    var edges = placement?.Edges;
+                    if (placement?.TypeCode == "FOUR_CORNERS" && edges != null)
+                        edges.TopMm = edges.BottomMm = edges.LeftMm = edges.RightMm = 0;
+                }
+            }
+            return copy;
+        }
+        public static readonly string[] Codes = { "HOLE", "WOOD", "POLE_SEW", "HEM_SEW", "BAND_SEW", "ROPE_SEW", "CUT", "WOOD_TB", "AL_SCROLL", "LOOP_SEW" };
+        private static readonly string[] Names = { "타공", "좌우각목", "봉미싱", "사방시접미싱", "밴드미싱", "사방줄미싱", "재단", "상하각목", "족자및쫄대", "끈고리미싱" };
         public static string NameFor(string code) { int i = Array.IndexOf(Codes, code); return i < 0 ? code : Names[i]; }
         public static string CodeForName(string name)
         {
@@ -38,6 +52,7 @@ namespace PineTree.Classes
                 case "WOOD": return new[] { "LEFT_RIGHT", "TOP_BOTTOM" };
                 case "WOOD_TB": return new[] { "TOP_BOTTOM" };
                 case "POLE_SEW": return new[] { "LEFT_RIGHT", "TOP_BOTTOM", "TOP", "BOTTOM", "ROUND" };
+                case "LOOP_SEW": return new[] { "CORNERS", "EDGE_MIDPOINTS", "BOTH", "FOUR_CORNERS" };
                 case "HEM_SEW": case "BAND_SEW": return new[] { "SINGLE", "DOUBLE" };
                 case "ROPE_SEW": return new[] { "ROPE_5", "ROPE_8" };
                 case "CUT": return new[] { "NORMAL", "EXACT" };
@@ -90,8 +105,11 @@ namespace PineTree.Classes
                 foreach (decimal value in new[] { p.RopeMargin(p.RopeTopMm), p.RopeMargin(p.RopeBottomMm), p.RopeMargin(p.RopeLeftMm), p.RopeMargin(p.RopeRightMm) })
                     if (value <= 0 || value > 100000) throw new ArgumentException("사방줄미싱의 상·하·좌·우 간격은 모두 0 초과 100,000mm 이하로 입력해주세요.");
             }
-            else if (ProcessCode == "HEM_SEW") { /* The selected type fixes the physical margin. */ }
+            else if (ProcessCode == "HEM_SEW") p.ToHemSewSettings().Validate();
+            else if (ProcessCode == "POLE_SEW") p.ToPoleSewSettings().Validate();
+            else if (ProcessCode == "LOOP_SEW") p.ToLoopSewSettings().Validate();
             else if (p.DimensionMm <= 0 || p.DimensionMm > 100000) throw new ArgumentException("후가공 치수(mm)는 0 초과 100,000 이하로 입력해주세요.");
+            if (ProcessCode == "BAND_SEW") PdfBandSewSettings.ValidateLineColor(p.BandLineColor ?? "#000000");
         }
         public int GetMarkCount(decimal width, decimal height)
         {
@@ -109,8 +127,16 @@ namespace PineTree.Classes
         }
         public string SummaryForImage(decimal width, decimal height, decimal imageWidth, decimal imageHeight)
         {
+            return SummaryForImage(width, height, imageWidth, imageHeight, cutlineFromImage: false);
+        }
+        internal string SummaryForImage(decimal width, decimal height, decimal imageWidth, decimal imageHeight, bool cutlineFromImage)
+        {
             var p = Parameters;
             if (ProcessCode == "AL_SCROLL") return string.Format("상 여백 {0:0.###}·하 여백 {1:0.###}mm / 재단선 {2:0.###}mm / 별색 {3}", p.ScrollTopMm, p.ScrollBottomMm, p.LineWidthMm, p.SpotColorName);
+            if (ProcessCode == "CUT" && cutlineFromImage && !p.FromSource)
+                return string.Format("이미지 경계 기준 / 선두께 {0:0.###}mm(완성 기준) / 여백 상 {1:0.###}·하 {2:0.###}·좌 {3:0.###}·우 {4:0.###}mm / 이미지 경계선 {5}",
+                    p.LineWidthMm, p.CutInsetTopMm ?? 0m, p.CutInsetBottomMm ?? 0m, p.CutInsetLeftMm ?? 0m, p.CutInsetRightMm ?? 0m,
+                    p.ShowImageBorder ? "표시" : "숨김");
             if (ProcessCode == "CUT" && p.HasCutInsets()) return string.Format("방향별 재단 / {0:0.###}mm / 여백 상 {1:0.###}·하 {2:0.###}·좌 {3:0.###}·우 {4:0.###}mm{5}",
                 p.LineWidthMm, p.CutInsetTopMm ?? 0m, p.CutInsetBottomMm ?? 0m, p.CutInsetLeftMm ?? 0m, p.CutInsetRightMm ?? 0m, p.FromSource ? " (원본 포함)" : "");
             if (ProcessCode == "CUT") return string.Format("{0} / 사방 외곽선 / {1:0.###}mm / 별색 {2}{3}", p.TypeCode == "EXACT" ? "정재단" : "일반 재단", p.LineWidthMm, p.SpotColorName, p.FromSource ? " (원본 포함)" : "");
@@ -140,19 +166,41 @@ namespace PineTree.Classes
                 ProcessCode == "WOOD_TB" ? "상하" : "좌우", p.ExtraLineMm ?? p.DimensionMm, p.MakeDesignLine ? p.DesignLineMm.ToString("0.###") + "mm" : "없음",
                 p.ExtraLineThicknessMm.HasValue ? " (두께 " + p.ExtraLineThicknessMm.Value.ToString("0.###") + "mm)" : "",
                 p.MakeDesignLine && p.DesignLineThicknessMm.HasValue ? " (두께 " + p.DesignLineThicknessMm.Value.ToString("0.###") + "mm)" : "");
-            string[] labels;
             if (ProcessCode == "ROPE_SEW") return string.Format("{0} / 상 {1:0.###}·하 {2:0.###}·좌 {3:0.###}·우 {4:0.###}mm",
                 p.TypeCode == "ROPE_8" ? "8mm 로프미싱" : "5mm 로프미싱", p.RopeMargin(p.RopeTopMm), p.RopeMargin(p.RopeBottomMm), p.RopeMargin(p.RopeLeftMm), p.RopeMargin(p.RopeRightMm));
-            switch(ProcessCode) {
-                case "WOOD": labels = new[] { "좌우각목", "상하각목" }; break;
-                case "POLE_SEW": labels = new[] { "좌·우 봉미싱", "상·하 봉미싱", "상단만 봉미싱", "하단만 봉미싱", "원형 족자봉" }; break;
-                case "ROPE_SEW": labels = new[] { "5mm 로프미싱", "8mm 로프미싱" }; break;
-                default: labels = new[] { "1번 말아 미싱", "2번 말아 미싱" }; break;
-            }
             if (ProcessCode == "HEM_SEW") return string.Format("{0} / 사방 여유 각 {1:0.###}mm / 검정 안내선",
-                p.TypeCode == "DOUBLE" ? "2번 말아 미싱" : "1번 말아 미싱", p.HemMarginMm());
+                p.TypeCode == "DOUBLE" ? "2번 말아 미싱" : "1번 말아 미싱", p.HemMarginMm())
+                + (p.MakeDesignLine ? $" / 디자인선 {p.HemDesignLineColor ?? "#000000"}" : "");
+            if (ProcessCode == "BAND_SEW") return string.Format("{0}번말아서 밴드미싱 / 사방 각 {1:0.###}mm / {2}",
+                p.TypeCode == "DOUBLE" ? 2 : 1, p.DimensionMm, p.BandLineColor ?? "#000000");
+            if (ProcessCode == "LOOP_SEW")
+            {
+                var loop = p.ToLoopSewSettings();
+                string placement = loop.TypeCode == "FOUR_CORNERS" ? $"끈고리 배치 {loop.Placements?.Count ?? 0}건" :
+                    loop.TypeCode == "CORNERS" ? "모서리" : loop.TypeCode == "EDGE_MIDPOINTS" ? "상하좌우" : "모서리+상하좌우";
+                string count;
+                try
+                {
+                    bool awaitingSize = loop.Placements != null && loop.Placements.Any(row =>
+                        (imageWidth <= 0 && (row?.TopRun?.Mode == "FIXED" || row?.BottomRun?.Mode == "FIXED")) ||
+                        (imageHeight <= 0 && (row?.LeftRun?.Mode == "FIXED" || row?.RightRun?.Mode == "FIXED")));
+                    count = awaitingSize ? "이미지 치수 입력 후 계산" : $"{loop.GetMarkCount((double)imageWidth, (double)imageHeight)}개";
+                }
+                catch (ArgumentException) { count = "치수 확인 필요"; }
+                return $"{placement} / {count} / 바깥 {loop.OuterColor} / 안쪽 {loop.InnerColor}";
+            }
+            var pole = p.ToPoleSewSettings();
+            var labels = new[] { "좌·우 봉미싱", "상·하 봉미싱", "상단만 봉미싱", "하단만 봉미싱", "원형 족자봉" };
             int index = Array.IndexOf(OptionsFor(ProcessCode), p.TypeCode);
-            return string.Format("{0} / {1:0.###}mm{2} (PDF 반영 대기)", index < 0 ? p.TypeCode : labels[index], p.DimensionMm, ProcessCode == "POLE_SEW" && p.MakeSlit ? " / 절개선" : "");
+            string offsets = string.Join("·", new[] {
+                pole.TopMm.HasValue ? $"상 {pole.TopMm:0.###}" : null,
+                pole.BottomMm.HasValue ? $"하 {pole.BottomMm:0.###}" : null,
+                pole.LeftMm.HasValue ? $"좌 {pole.LeftMm:0.###}" : null,
+                pole.RightMm.HasValue ? $"우 {pole.RightMm:0.###}" : null
+            }.Where(x => x != null));
+            return $"{(index < 0 ? p.TypeCode : labels[index])} / {offsets}mm / {pole.SlitColor ?? pole.LineColor}"
+                + (pole.SlitColor != null ? " / 절개선" : "")
+                + (pole.MakeDesignLine ? $" / 디자인선 {pole.LineColor}" : "");
         }
         public static List<OrderPostProcessSetting> CopyList(IEnumerable<OrderPostProcessSetting> items)
         {
@@ -170,6 +218,8 @@ namespace PineTree.Classes
             foreach(var item in items) {
                 if(item == null) throw new ArgumentException("후가공 설정이 비어 있습니다.");
                 item.Validate();
+                if (item.ProcessCode == "LOOP_SEW" && !single.Add(item.ProcessCode))
+                    throw new ArgumentException("끈고리미싱은 한 건만 등록할 수 있습니다. 기존 행을 더블클릭하면 수정할 수 있습니다.");
                 if ((item.ProcessCode == "CUT" || item.ProcessCode == "HOLE" || item.ProcessCode == "WOOD" || item.ProcessCode == "WOOD_TB" || item.ProcessCode == "AL_SCROLL") && !single.Add(item.ProcessCode))
                     throw new ArgumentException("재단·타공·좌우각목·상하각목·족자및쫄대는 각각 한 건씩 등록해주세요. 기존 행을 더블클릭하면 수정할 수 있습니다.");
             }
@@ -180,6 +230,26 @@ namespace PineTree.Classes
         public string TypeCode { get; set; }
         public decimal DimensionMm { get; set; }
         public decimal HemMarginMm() { return TypeCode == "DOUBLE" ? 30m : 15m; }
+        public string HemDesignLineColor { get; set; } = "#000000";
+        internal PdfHemSewSettings ToHemSewSettings(decimal sourceScale = 1m)
+        {
+            return new PdfHemSewSettings {
+                TypeCode = TypeCode,
+                LineThicknessMm = (double)(.06m * sourceScale),
+                DesignLineColor = MakeDesignLine ? HemDesignLineColor ?? "#000000" : null
+            };
+        }
+        public string LoopOuterColor { get; set; } = "#FFFFFF";
+        public string LoopInnerColor { get; set; } = "#000000";
+        public List<HoleMarkPlacement> LoopPlacements { get; set; }
+
+        internal PdfLoopSewSettings ToLoopSewSettings()
+        {
+            return new PdfLoopSewSettings { TypeCode = TypeCode, OuterColor = LoopOuterColor,
+                InnerColor = LoopInnerColor, Placements = LoopPlacements };
+        }
+
+        public string BandLineColor { get; set; } = "#000000";
         public decimal? RopeTopMm { get; set; }
         public decimal? RopeBottomMm { get; set; }
         public decimal? RopeLeftMm { get; set; }
@@ -193,6 +263,32 @@ namespace PineTree.Classes
         public decimal? ExtraLineThicknessMm { get; set; }
         public decimal? DesignLineThicknessMm { get; set; }
         public bool MakeSlit { get; set; }
+        public decimal? PoleTopMm { get; set; }
+        public decimal? PoleBottomMm { get; set; }
+        public decimal? PoleLeftMm { get; set; }
+        public decimal? PoleRightMm { get; set; }
+        public string PoleLineColor { get; set; } = "#000000";
+        public string PoleSlitColor { get; set; }
+
+        internal bool PoleTopEnabled() => TypeCode == "TOP_BOTTOM" || TypeCode == "TOP";
+        internal bool PoleBottomEnabled() => TypeCode == "TOP_BOTTOM" || TypeCode == "BOTTOM";
+        internal bool PoleSidesEnabled() => TypeCode == "LEFT_RIGHT" || TypeCode == "ROUND";
+
+        internal PdfPoleSewSettings ToPoleSewSettings(decimal sourceScale = 1m)
+        {
+            // Orders saved before directional inputs have one common distance.
+            double? Offset(bool enabled, decimal? value) => enabled ? (double?)(value ?? DimensionMm) : null;
+            return new PdfPoleSewSettings {
+                TopMm = Offset(PoleTopEnabled(), PoleTopMm),
+                BottomMm = Offset(PoleBottomEnabled(), PoleBottomMm),
+                LeftMm = Offset(PoleSidesEnabled(), PoleLeftMm),
+                RightMm = Offset(PoleSidesEnabled(), PoleRightMm),
+                LineThicknessMm = (double)(.06m * sourceScale),
+                LineColor = PoleLineColor ?? "#000000",
+                SlitColor = TypeCode == "ROUND" && MakeSlit ? PoleSlitColor ?? PoleLineColor ?? "#000000" : null,
+                MakeDesignLine = MakeDesignLine
+            };
+        }
         public decimal ScrollTopMm { get; set; } = 5m;
         public decimal ScrollBottomMm { get; set; } = 5m;
         public decimal LineWidthMm { get; set; } = .18m;
@@ -201,6 +297,12 @@ namespace PineTree.Classes
         public decimal? CutInsetBottomMm { get; set; }
         public decimal? CutInsetLeftMm { get; set; }
         public decimal? CutInsetRightMm { get; set; }
+        public bool ShowImageBorder { get; set; }
+        public bool HasImageCutline()
+        {
+            return ShowImageBorder || (CutInsetTopMm ?? 0m) != 0m || (CutInsetBottomMm ?? 0m) != 0m
+                || (CutInsetLeftMm ?? 0m) != 0m || (CutInsetRightMm ?? 0m) != 0m;
+        }
         public bool HasCutInsets()
         {
             return CutInsetTopMm.HasValue || CutInsetBottomMm.HasValue || CutInsetLeftMm.HasValue || CutInsetRightMm.HasValue;

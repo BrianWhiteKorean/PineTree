@@ -113,6 +113,16 @@ namespace PineTree.Properties {
         /// <summary>
         ///   System.Drawing.Bitmap 형식의 지역화된 리소스를 찾습니다.
         /// </summary>
+        internal static System.Drawing.Bitmap BackItemsAccessary {
+            get {
+                object obj = ResourceManager.GetObject("BackItemsAccessary", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   System.Drawing.Bitmap 형식의 지역화된 리소스를 찾습니다.
+        /// </summary>
         internal static System.Drawing.Bitmap BackMain_01 {
             get {
                 object obj = ResourceManager.GetObject("BackMain_01", resourceCulture);
@@ -153,6 +163,16 @@ namespace PineTree.Properties {
         /// <summary>
         ///   System.Drawing.Bitmap 형식의 지역화된 리소스를 찾습니다.
         /// </summary>
+        internal static System.Drawing.Bitmap BackPriceCustomer {
+            get {
+                object obj = ResourceManager.GetObject("BackPriceCustomer", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   System.Drawing.Bitmap 형식의 지역화된 리소스를 찾습니다.
+        /// </summary>
         internal static System.Drawing.Bitmap BackPriceItems {
             get {
                 object obj = ResourceManager.GetObject("BackPriceItems", resourceCulture);
@@ -166,6 +186,16 @@ namespace PineTree.Properties {
         internal static System.Drawing.Bitmap BackPriceItems_Sample {
             get {
                 object obj = ResourceManager.GetObject("BackPriceItems_Sample", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   System.Drawing.Bitmap 형식의 지역화된 리소스를 찾습니다.
+        /// </summary>
+        internal static System.Drawing.Bitmap BackPriceList {
+            get {
+                object obj = ResourceManager.GetObject("BackPriceList", resourceCulture);
                 return ((System.Drawing.Bitmap)(obj));
             }
         }
@@ -206,6 +236,16 @@ namespace PineTree.Properties {
         internal static System.Drawing.Bitmap Delete_16 {
             get {
                 object obj = ResourceManager.GetObject("Delete_16", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   System.Drawing.Bitmap 형식의 지역화된 리소스를 찾습니다.
+        /// </summary>
+        internal static System.Drawing.Bitmap MenubarIcon_2 {
+            get {
+                object obj = ResourceManager.GetObject("MenubarIcon_2", resourceCulture);
                 return ((System.Drawing.Bitmap)(obj));
             }
         }
@@ -266,6 +306,26 @@ namespace PineTree.Properties {
         internal static System.Drawing.Bitmap 규칙추가 {
             get {
                 object obj = ResourceManager.GetObject("규칙추가", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   System.Drawing.Bitmap 형식의 지역화된 리소스를 찾습니다.
+        /// </summary>
+        internal static System.Drawing.Bitmap 단가관리_Normal {
+            get {
+                object obj = ResourceManager.GetObject("단가관리_Normal", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   System.Drawing.Bitmap 형식의 지역화된 리소스를 찾습니다.
+        /// </summary>
+        internal static System.Drawing.Bitmap 단가관리_Selected {
+            get {
+                object obj = ResourceManager.GetObject("단가관리_Selected", resourceCulture);
                 return ((System.Drawing.Bitmap)(obj));
             }
         }

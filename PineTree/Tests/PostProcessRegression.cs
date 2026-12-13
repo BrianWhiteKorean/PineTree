@@ -39,7 +39,7 @@ internal static class PostProcessRegression
         foreach(string code in codes) {
             var initial=Create(code);
             using(var dialog=(Form)Call(editor,"CreatePostProcessDialog",initial)) {
-                if(code=="CUT") { Number(dialog,"tbLineWidth",.27m);Set(Field(dialog,"tbColorName"),"Text","RegressionCut");Set(Field(dialog,"cbCutType"),"SelectedIndex",1); }
+                if(code=="CUT") { Number(dialog,"tbLineWidth",.45m);Set(Field(dialog,"chkImageBorder"),"Checked",true);Set(Field(dialog,"tbColorName"),"Text","RegressionCut");Set(Field(dialog,"cbCutType"),"SelectedIndex",1); }
                 else if(code=="WOOD") {
                     Check(!(bool)Get(Field(dialog,"tbDesignLine"),"Enabled"),"wood design input disabled until checked");
                     Number(dialog,"tbExtraLine",35);Set(Field(dialog,"chkDesignLine"),"Checked",true);Number(dialog,"tbDesignLine",10);
@@ -49,10 +49,14 @@ internal static class PostProcessRegression
                     foreach(string field in new[]{"tbTop","tbBottom","tbLeft","tbRight"})Number(dialog,field,35);
                     Set(Field(dialog,"cbType"),"SelectedIndex",1);
                 }
+                else if(code=="POLE_SEW") {
+                    Set(Field(dialog,"cbType"),"SelectedIndex",4);
+                    Number(dialog,"tbLeft",35);Number(dialog,"tbRight",35);
+                    Set(Field(dialog,"chkCutLine"),"Checked",true);
+                }
                 else if(code!="HOLE") {
                     string number=(code=="WOOD"||code=="BAND_SEW")?"tbLineWidth":"tbLength";
                     Number(dialog,number,35);Set(Field(dialog,"cbType"),"SelectedIndex",1);
-                    if(code=="POLE_SEW")Set(Field(dialog,"chkCutLine"),"Checked",true);
                 }
                 dialog.Shown+=delegate { Click(dialog,"btnOK"); };
                 Check(dialog.ShowDialog(host)==DialogResult.OK,code+" confirms");
@@ -63,8 +67,8 @@ internal static class PostProcessRegression
         }
         Check(list.Count==7 && (int)Get(Get(grid,"Rows"),"Count")==8,"all seven types appear");
         Check(((string)Get(Field(editor,"inputGroupHeader2"),"Text")).Contains("7건"),"count header");
-        Check(Cell(grid,7,"Summary").ToString().Contains("0.27") && Cell(grid,3,"Summary").ToString().Contains("절개선"),"grid summarizes entered settings");
-        Check(Cell(grid,3,"Summary").ToString().Contains("PDF 반영 대기"),"pending PDF processing is visible");
+        Check(Cell(grid,7,"Summary").ToString().Contains("이미지 경계 기준") && Cell(grid,3,"Summary").ToString().Contains("절개선"),"grid summarizes entered settings");
+        Check(Cell(grid,3,"Summary").ToString().Contains("좌 35·우 35mm"),"grid summarizes directional pole offsets");
         using(var fullBitmap=new Bitmap(host.Width,host.Height)){host.DrawToBitmap(fullBitmap,new Rectangle(Point.Empty,fullBitmap.Size));fullBitmap.Save(Path.Combine(folder,"finishing-all-ui.png"));}
         using(var blankDialog=(Form)Call(editor,"CreatePostProcessDialog",Create("WOOD"))) {
             blankDialog.Shown+=delegate{Set(Field(blankDialog,"tbExtraLine"),"Text",string.Empty);Click(blankDialog,"btnOK");};
@@ -83,7 +87,7 @@ internal static class PostProcessRegression
             Call(restored,"RemovePostProcess",1);Check(list.Count==7,"different order items have independent settings");
         }
         object settings=Call(editor,"ReadPdfGenerationSettings");
-        Check((bool)Get(settings,"MakeCutline") && (bool)Get(settings,"MakeHole") && (double)Get(settings,"LineWidthMm")==.27,"list drives PDF cut and holes");
+        Check((bool)Get(settings,"CutlineFromImage") && (bool)Get(settings,"MakeCutline") && (bool)Get(settings,"MakeHole") && (double)Get(settings,"LineWidthMm")==.45,"list drives PDF cut and holes");
         Check((bool)Get(settings,"MakeWood") && (double)Get(settings,"WoodExtraMm")==35 && (bool)Get(settings,"MakeWoodDesignLine") && (double)Get(settings,"WoodDesignOffsetMm")==10,"wood dialog parameters reach PDF engine");
         Check((string)Get(settings,"SpotColorName")=="RegressionCut" && (string)Get(settings,"HoleType")=="FOUR_CORNERS","PDF parameters match dialogs");
         // Exercise actual generation via the editor, independent of its optional source thumbnail.
@@ -93,10 +97,10 @@ internal static class PostProcessRegression
         Check(File.Exists(Path.Combine(folder,"finishing.pdf")),"real editor PDF generation");
         Check((int)Get(Get(work,"Result"),"MarkCount")==4,"PDF includes four actual hole marks");
         Check(Math.Abs((double)Get(Get(work,"Result"),"OutputWidthMm")-(744+.17*25.4/72))<.0001,"rope margins extend the original wood and bleed output dimensions");
-        // Pending work must not alter the engine settings or the generated vector PDF.
+        // Remove sewing operations and regenerate with the remaining finishing settings.
         for(int i=list.Count-1;i>=0;i--) if((string)Get(list[i],"ProcessCode")!="HOLE" && (string)Get(list[i],"ProcessCode")!="CUT" && (string)Get(list[i],"ProcessCode")!="WOOD")Call(editor,"RemovePostProcess",i);
         var onlyPdfSettings=Call(editor,"ReadPdfGenerationSettings");
-        Check((bool)Get(onlyPdfSettings,"MakeCutline") && (bool)Get(onlyPdfSettings,"MakeHole"),"removing pending work retains active PDF operations");
+        Check((bool)Get(onlyPdfSettings,"MakeCutline") && (bool)Get(onlyPdfSettings,"MakeHole"),"removing sewing retains cut and hole operations");
         await (Task)Call(editor,"GeneratePdfToPathAsync",Path.Combine(folder,"finishing-only.pdf"),onlyPdfSettings);
         using(var bitmap=new Bitmap(host.Width,host.Height)){host.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size));bitmap.Save(Path.Combine(folder,"finishing-ui.png"));}
         // Custom-spacing geometry remains independent of the optional designer input field.

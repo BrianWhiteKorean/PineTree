@@ -42,12 +42,15 @@ namespace PineTree.UserControlsOrder
             this.inputOption2 = new C1.Win.C1InputPanel.InputOption();
             this.inputLabel2 = new C1.Win.C1InputPanel.InputLabel();
             this.tbLength = new C1.Win.C1InputPanel.InputNumericBox();
+            this.chkDesignLine = new C1.Win.C1InputPanel.InputCheckBox();
+            this.c1ColorPicker1 = new C1.Win.C1Input.C1ColorPicker();
             ((System.ComponentModel.ISupportInitialize)(this.c1SplitContainer1)).BeginInit();
             this.c1SplitContainer1.SuspendLayout();
             this.c1SplitterPanel1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.btnCancel)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.btnOK)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.c1InputPanel1)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.c1ColorPicker1)).BeginInit();
             this.SuspendLayout();
             // 
             // c1SplitContainer1
@@ -70,6 +73,7 @@ namespace PineTree.UserControlsOrder
             // 
             // c1SplitterPanel1
             // 
+            this.c1SplitterPanel1.Controls.Add(this.c1ColorPicker1);
             this.c1SplitterPanel1.Controls.Add(this.btnCancel);
             this.c1SplitterPanel1.Controls.Add(this.btnOK);
             this.c1SplitterPanel1.Controls.Add(this.c1InputPanel1);
@@ -109,6 +113,7 @@ namespace PineTree.UserControlsOrder
             this.c1InputPanel1.Items.Add(this.cbType);
             this.c1InputPanel1.Items.Add(this.inputLabel2);
             this.c1InputPanel1.Items.Add(this.tbLength);
+            this.c1InputPanel1.Items.Add(this.chkDesignLine);
             this.c1InputPanel1.Location = new System.Drawing.Point(0, 0);
             this.c1InputPanel1.Name = "c1InputPanel1";
             this.c1InputPanel1.Size = new System.Drawing.Size(329, 150);
@@ -158,6 +163,23 @@ namespace PineTree.UserControlsOrder
             this.tbLength.Name = "tbLength";
             this.tbLength.Padding = new System.Windows.Forms.Padding(0, 5, 0, 0);
             // 
+            // chkDesignLine
+            // 
+            this.chkDesignLine.Name = "chkDesignLine";
+            this.chkDesignLine.Padding = new System.Windows.Forms.Padding(12, 20, 2, 2);
+            this.chkDesignLine.Text = "디자인 선";
+            // 
+            // c1ColorPicker1
+            // 
+            this.c1ColorPicker1.AllowEmpty = false;
+            this.c1ColorPicker1.Color = System.Drawing.Color.Black;
+            this.c1ColorPicker1.ImagePadding = new System.Windows.Forms.Padding(0);
+            this.c1ColorPicker1.Location = new System.Drawing.Point(101, 119);
+            this.c1ColorPicker1.Name = "c1ColorPicker1";
+            this.c1ColorPicker1.Size = new System.Drawing.Size(132, 19);
+            this.c1ColorPicker1.TabIndex = 3;
+            this.c1ColorPicker1.Tag = null;
+            // 
             // Dlg현수막_사방시접미싱
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 12F);
@@ -176,6 +198,7 @@ namespace PineTree.UserControlsOrder
             ((System.ComponentModel.ISupportInitialize)(this.btnCancel)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.btnOK)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.c1InputPanel1)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.c1ColorPicker1)).EndInit();
             this.ResumeLayout(false);
 
         }
@@ -194,5 +217,7 @@ namespace PineTree.UserControlsOrder
         private C1.Win.C1InputPanel.InputComboBox cbType;
         private C1.Win.C1InputPanel.InputOption inputOption1;
         private C1.Win.C1InputPanel.InputOption inputOption2;
+        private C1.Win.C1Input.C1ColorPicker c1ColorPicker1;
+        private C1.Win.C1InputPanel.InputCheckBox chkDesignLine;
     }
 }

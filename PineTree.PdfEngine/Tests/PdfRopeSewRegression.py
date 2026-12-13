@@ -91,7 +91,7 @@ class RopeTests(unittest.TestCase):
             for value in (0,-1,None,'',float('nan'),float('inf')):
                 rope=dict(self.settings()['RopeSewPasses'][0]);rope[key]=value
                 with self.assertRaises(ValueError):self.generate(RopeSewPasses=[rope])
-        for change in (dict(RopeSewPasses=[dict(TypeCode='UNKNOWN')]),dict(TargetWidthMm=14400),dict(RopeSewPasses=[None])):
+        for change in (dict(RopeSewPasses=[dict(TypeCode='UNKNOWN')]),dict(TargetWidthMm=20000),dict(RopeSewPasses=[None])):
             with self.assertRaises(ValueError):self.generate(**change)
 
 if __name__=='__main__':unittest.main(verbosity=2)

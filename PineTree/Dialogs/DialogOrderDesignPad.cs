@@ -487,7 +487,7 @@ namespace PineTree.Dialogs
                 if (IsDisposed || Disposing || version != m_priceCategoryRequestVersion) return;
                 if (!equipmentId.HasValue)
                     throw new InvalidOperationException("선택한 장비가 활성 장비 목록에 등록되어 있지 않습니다: " + equipmentName);
-                using (DataTable categories = await Task.Run(() => PriceItemRepository.GetPriceCategories(equipmentId)))
+                using (DataTable categories = await Task.Run(() => PriceItemRepository.GetDesignPadPriceCategories(equipmentId.Value)))
                 {
                     if (IsDisposed || Disposing || version != m_priceCategoryRequestVersion) return;
                     m_selectedEquipmentId = equipmentId;
@@ -521,7 +521,7 @@ namespace PineTree.Dialogs
             if (!equipmentId.HasValue || string.IsNullOrEmpty(priceCategory)) return;
             try
             {
-                using (DataTable categories = await Task.Run(() => PriceItemRepository.GetCategoryNames(priceCategory, equipmentId)))
+                using (DataTable categories = await Task.Run(() => PriceItemRepository.GetDesignPadCategoryNames(priceCategory, equipmentId.Value)))
                 {
                     if (IsDisposed || Disposing || version != m_categoryRequestVersion) return;
                     BindProductCombo(cbCategoryName, categories, "CategoryName");
@@ -546,7 +546,7 @@ namespace PineTree.Dialogs
             if (!equipmentId.HasValue || string.IsNullOrEmpty(priceCategory) || string.IsNullOrEmpty(categoryName)) return;
             try
             {
-                using (DataTable items = await Task.Run(() => PriceItemRepository.GetPriceItemNames(priceCategory, categoryName, equipmentId)))
+                using (DataTable items = await Task.Run(() => PriceItemRepository.GetDesignPadPriceItemNames(priceCategory, categoryName, equipmentId.Value)))
                 {
                     if (IsDisposed || Disposing || version != m_itemRequestVersion) return;
                     BindProductCombo(cbItem, items, "PriceItemName");

@@ -16,11 +16,13 @@ namespace PineTree.PdfEngine
         public string TypeCode { get; set; } = "SINGLE";
         public double MarginMm { get { return TypeCode == "DOUBLE" ? 30 : 15; } }
         public double LineThicknessMm { get; set; } = .06;
+        public string DesignLineColor { get; set; }
         public void Validate()
         {
             if (TypeCode != "SINGLE" && TypeCode != "DOUBLE") throw new ArgumentException("사방시접미싱 종류를 선택해주세요.");
             if (double.IsNaN(LineThicknessMm) || double.IsInfinity(LineThicknessMm) || LineThicknessMm <= 0 || LineThicknessMm > 100000)
                 throw new ArgumentException("사방시접미싱 선두께는 양수여야 합니다.");
+            if (DesignLineColor != null) PdfBandSewSettings.ValidateLineColor(DesignLineColor);
         }
     }
     public sealed class PdfRopeSewSettings
@@ -219,10 +221,129 @@ namespace PineTree.PdfEngine
         }
     }
 
+    public sealed class PdfLoopSewSettings
+    {
+        public string TypeCode { get; set; } = "CORNERS";
+        public string OuterColor { get; set; } = "#FFFFFF";
+        public string InnerColor { get; set; } = "#000000";
+
+        // Null keeps the original fixed layouts used by existing orders.
+        public List<HoleMarkPlacement> Placements { get; set; }
+
+        public void Validate()
+        {
+            PdfBandSewSettings.ValidateLineColor(OuterColor);
+            PdfBandSewSettings.ValidateLineColor(InnerColor);
+            GetMarkCount();
+        }
+
+        public int GetMarkCount(double imageWidthMm = 0, double imageHeightMm = 0)
+        {
+            if (Placements == null && (TypeCode == "CORNERS" || TypeCode == "EDGE_MIDPOINTS" || TypeCode == "BOTH"))
+                return TypeCode == "BOTH" ? 8 : 4;
+            if (TypeCode != "FOUR_CORNERS" || Placements == null || Placements.Count == 0)
+                throw new ArgumentException("끈고리 배치를 추가해주세요.");
+            int count = 0;
+            foreach (var placement in Placements)
+            {
+                if (placement?.TypeCode == "CUSTOM_SPACING")
+                {
+                    bool horizontal = placement.TopRun != null || placement.BottomRun != null;
+                    bool vertical = placement.HasSideRuns();
+                    if (placement.Edges != null || horizontal == vertical)
+                        throw new ArgumentException("한 끈고리 배치에서 상·하단 또는 좌·우측 구간을 선택해주세요.");
+                    count += vertical
+                        ? GetEdgeRunMarkCount(placement.LeftRun, imageHeightMm) + GetEdgeRunMarkCount(placement.RightRun, imageHeightMm)
+                        : GetEdgeRunMarkCount(placement.TopRun, imageWidthMm) + GetEdgeRunMarkCount(placement.BottomRun, imageWidthMm);
+                }
+                else
+                {
+                    if (placement?.Edges == null || placement.TypeCode != "FOUR_CORNERS"
+                        || placement.HasRuns() || placement.ImageCoordinates || !placement.Edges.HasEnabledEdge())
+                        throw new ArgumentException("사방 끈고리 방향을 확인해주세요.");
+                    count += placement.Edges.GetCornerCount();
+                }
+                if (count > 2000) throw new ArgumentException("전체 끈고리 마크는 최대 2,000개까지 생성할 수 있습니다.");
+            }
+            return count;
+        }
+
+        public static int GetEdgeRunMarkCount(HoleMarkRun run, double edgeLengthMm)
+        {
+            if (run == null) return 0;
+            if (run.Mode == "UNIFORM")
+            {
+                if (run.Count < 2 || run.Count > 2000)
+                    throw new ArgumentException("양끝을 포함해 끈고리 개수를 2~2,000개로 입력해주세요.");
+                return run.Count;
+            }
+            if (run.Mode != "FIXED")
+                throw new ArgumentException("끈고리 간격 방식을 선택해주세요.");
+            var fullEdgeRun = new HoleMarkRun { Mode = "FIXED", SpacingMm = run.SpacingMm };
+            int count = fullEdgeRun.GetMarkCount(edgeLengthMm);
+            return edgeLengthMm > 0 ? Math.Max(2, count) : 0;
+        }
+    }
+
+    public sealed class PdfBandSewSettings
+    {
+        public double MarginMm { get; set; }
+        public double LineThicknessMm { get; set; } = .06;
+        public string LineColor { get; set; } = "#000000";
+
+        public static void ValidateLineColor(string color)
+        {
+            if (color == null || !System.Text.RegularExpressions.Regex.IsMatch(color, @"\A#[0-9a-fA-F]{6}\z"))
+                throw new ArgumentException("미싱선 색상은 #RRGGBB 형식이어야 합니다.");
+        }
+
+        public void Validate()
+        {
+            if (!(MarginMm > 0 && MarginMm <= 100000) || !(LineThicknessMm > 0 && LineThicknessMm <= 100000))
+                throw new ArgumentException("밴드미싱 간격과 선두께는 0 초과 100,000mm 이하로 입력해주세요.");
+            ValidateLineColor(LineColor);
+        }
+    }
+
+    public sealed class PdfPoleSewSettings
+    {
+        // Null omits an edge. Zero draws at the artwork boundary.
+        public double? TopMm { get; set; }
+        public double? BottomMm { get; set; }
+        public double? LeftMm { get; set; }
+        public double? RightMm { get; set; }
+        public double LineThicknessMm { get; set; } = .06;
+        public string LineColor { get; set; } = "#000000";
+        // A selected round-pole slit colors the existing offset lines.
+        public string SlitColor { get; set; }
+        public bool MakeDesignLine { get; set; }
+
+        public void Validate()
+        {
+            var offsets = new[] { TopMm, BottomMm, LeftMm, RightMm };
+            if (Array.TrueForAll(offsets, offset => !offset.HasValue))
+                throw new ArgumentException("봉미싱 방향을 선택해주세요.");
+            foreach (double? offset in offsets)
+                if (offset.HasValue && !(offset.Value >= 0 && offset.Value <= 100000))
+                    throw new ArgumentException("봉미싱 간격은 0 이상 100,000mm 이하로 입력해주세요.");
+            if (!(LineThicknessMm > 0 && LineThicknessMm <= 100000))
+                throw new ArgumentException("봉미싱 선두께는 0 초과 100,000mm 이하로 입력해주세요.");
+            PdfBandSewSettings.ValidateLineColor(LineColor);
+            if (SlitColor != null) PdfBandSewSettings.ValidateLineColor(SlitColor);
+        }
+    }
+
+    public sealed class OversizeOutputException : ArgumentException
+    {
+        public OversizeOutputException() : base("출력크기가 20미터 를 초과합니다. 그대로 진행할까요?") { }
+    }
+
     // Direct UI settings. These are independent of the reusable finishing rules.
     public sealed class PdfGenerationSettings
     {
         public const decimal MinimumHoleInsetMm = 1.5m;
+        public const double OutputSizeConfirmationThresholdMm = 20000;
+        public bool AllowOversizeOutput { get; set; }
 
         public bool GenerateAllPages { get; set; }
         public int SourcePageIndex { get; set; }
@@ -237,6 +358,8 @@ namespace PineTree.PdfEngine
         public string FitMode { get; set; } = "CONTAIN";
         // Add white canvas margins around the finished area without scaling the artwork.
         public bool ExpandImage { get; set; }
+        // Stretch the complete artwork independently in X/Y to fill the target image size.
+        public bool StretchImageToTarget { get; set; }
         public int SourceRotationDegreesClockwise { get; set; }
         public bool SourceFlipHorizontal { get; set; }
         public double EdgeTopMm { get; set; } = 0;
@@ -249,6 +372,16 @@ namespace PineTree.PdfEngine
         public bool MakeCutline { get; set; }
         public bool CutInsetsFromPage { get; set; }
         public bool CutlineBySide { get; set; }
+        // Default physical stroke for a new banner cut. The delivery PDF scales the
+        // configured stroke to the selected RIP ratio.
+        public const double ImageCutlineWidthMm = 0.6;
+        public bool CutlineFromImage { get; set; }
+        // Keep the cut geometry/margins while optionally omitting its visible stroke.
+        public bool DrawOffsetCutline { get; set; } = true;
+        // Draw the artwork outline independently of the directional cut offsets.
+        public bool ShowImageBorder { get; set; }
+        // In image mode these legacy request fields carry signed distances:
+        // positive outside, negative inside, and zero omits that side.
         public double CutInsetTopMm { get; set; }
         public double CutInsetBottomMm { get; set; }
         public double CutInsetLeftMm { get; set; }
@@ -282,6 +415,9 @@ namespace PineTree.PdfEngine
         public double WoodTopBottomDesignLineThicknessMm { get; set; } = .17 * 25.4 / 72;
         public List<PdfHemSewSettings> HemSewPasses { get; set; } = new List<PdfHemSewSettings>();
         public List<PdfRopeSewSettings> RopeSewPasses { get; set; } = new List<PdfRopeSewSettings>();
+        public PdfLoopSewSettings LoopSew { get; set; }
+        public List<PdfBandSewSettings> BandSewPasses { get; set; } = new List<PdfBandSewSettings>();
+        public List<PdfPoleSewSettings> PoleSewPasses { get; set; } = new List<PdfPoleSewSettings>();
 
         public double FinishedWidthMm()
         {
@@ -309,6 +445,14 @@ namespace PineTree.PdfEngine
 
         public void Validate()
         {
+            ValidateInput();
+            if (!AllowOversizeOutput && (FinishedWidthMm() + EdgeLeftMm + EdgeRightMm > OutputSizeConfirmationThresholdMm
+                || FinishedHeightMm() + EdgeTopMm + EdgeBottomMm > OutputSizeConfirmationThresholdMm))
+                throw new OversizeOutputException();
+        }
+
+        public void ValidateInput()
+        {
             if (double.IsNaN(OutputRipScale) || double.IsInfinity(OutputRipScale) || OutputRipScale < 1)
                 throw new ArgumentException("RIP 출력 배율은 1 이상이어야 합니다.");
             if (SourceRotationDegreesClockwise < 0 || SourceRotationDegreesClockwise > 270 || SourceRotationDegreesClockwise % 90 != 0)
@@ -325,14 +469,28 @@ namespace PineTree.PdfEngine
                 if (rope == null) throw new ArgumentException("사방줄미싱 설정이 비어 있습니다.");
                 rope.Validate();
             }
+            LoopSew?.Validate();
+            if (BandSewPasses == null) throw new ArgumentException("밴드미싱 목록이 올바르지 않습니다.");
+            foreach (var band in BandSewPasses)
+            {
+                if (band == null) throw new ArgumentException("밴드미싱 설정이 비어 있습니다.");
+                band.Validate();
+            }
+            if (PoleSewPasses == null) throw new ArgumentException("봉미싱 목록이 올바르지 않습니다.");
+            foreach (var pole in PoleSewPasses)
+            {
+                if (pole == null) throw new ArgumentException("봉미싱 설정이 비어 있습니다.");
+                pole.Validate();
+            }
             foreach (double value in new[] { TargetWidthMm, TargetHeightMm, EdgeTopMm, EdgeBottomMm,
                 EdgeLeftMm, EdgeRightMm, ScrollTopMm, ScrollBottomMm, CutInsetTopMm, CutInsetBottomMm, CutInsetLeftMm, CutInsetRightMm, LineWidthMm, MarkLeftRightMm, MarkTopBottomMm, HoleSpacingMm, WoodExtraMm, WoodDesignOffsetMm, WoodTopBottomExtraMm, WoodTopBottomDesignOffsetMm,
                 WoodTopBottomExtraLineThicknessMm, WoodTopBottomDesignLineThicknessMm, WoodExtraLineThicknessMm, WoodDesignLineThicknessMm })
                 if (double.IsNaN(value) || double.IsInfinity(value)) throw new ArgumentException("유효한 숫자를 입력해주세요.");
-            if (TargetWidthMm <= 0 || TargetHeightMm <= 0 || FinishedWidthMm() + EdgeLeftMm + EdgeRightMm > 14400
-                || FinishedHeightMm() + EdgeTopMm + EdgeBottomMm > 14400)
-                throw new ArgumentException("완성 가로·세로는 양수이며 가장자리를 포함한 출력 크기는 14,400mm 이하여야 합니다.");
-            if (EdgeTopMm < 0 || EdgeBottomMm < 0 || EdgeLeftMm < 0 || EdgeRightMm < 0)
+            if (TargetWidthMm <= 0 || TargetHeightMm <= 0)
+                throw new ArgumentException("완성 가로·세로는 양수여야 합니다.");
+            if (TargetWidthMm + EdgeLeftMm + EdgeRightMm <= 0 || TargetHeightMm + EdgeTopMm + EdgeBottomMm <= 0)
+                throw new ArgumentException("이미지 확장 후 대지의 가로·세로는 0보다 커야 합니다.");
+            if (!ExpandImage && (EdgeTopMm < 0 || EdgeBottomMm < 0 || EdgeLeftMm < 0 || EdgeRightMm < 0))
                 throw new ArgumentException("가장자리 여유는 0 이상이어야 합니다.");
             if (MakeAlScroll && (ScrollTopMm < 0 || ScrollBottomMm < 0))
                 throw new ArgumentException("족자및쫄대 상·하 여백은 0 이상이어야 합니다.");
@@ -348,7 +506,10 @@ namespace PineTree.PdfEngine
             if (MakeWoodTopBottom && (WoodTopBottomExtraLineThicknessMm <= 0 || WoodTopBottomExtraLineThicknessMm > 100000
                 || WoodTopBottomDesignLineThicknessMm <= 0 || WoodTopBottomDesignLineThicknessMm > 100000))
                 throw new ArgumentException("상하각목 선두께는 0 초과 100,000mm 이하로 입력해주세요.");
-            if (MakeCutline && (Math.Abs(CutInsetLeftMm) + Math.Abs(CutInsetRightMm) >= FinishedWidthMm() + (CutInsetsFromPage ? EdgeLeftMm + EdgeRightMm : 0)
+            if (MakeCutline && CutlineFromImage && (TargetWidthMm + Math.Min(0, CutInsetLeftMm) + Math.Min(0, CutInsetRightMm) <= 0
+                || TargetHeightMm + Math.Min(0, CutInsetTopMm) + Math.Min(0, CutInsetBottomMm) <= 0))
+                throw new ArgumentException("재단 여백을 적용한 가로·세로 길이는 0보다 커야 합니다.");
+            if (MakeCutline && !CutlineFromImage && (Math.Abs(CutInsetLeftMm) + Math.Abs(CutInsetRightMm) >= FinishedWidthMm() + (CutInsetsFromPage ? EdgeLeftMm + EdgeRightMm : 0)
                 || Math.Abs(CutInsetTopMm) + Math.Abs(CutInsetBottomMm) >= FinishedHeightMm() + (CutInsetsFromPage ? EdgeTopMm + EdgeBottomMm : 0)))
                 throw new ArgumentException("재단 여백을 적용한 가로·세로 길이는 0보다 커야 합니다.");
             if (MakeCutline && (LineWidthMm <= 0 || LineWidthMm > 10))
@@ -376,9 +537,13 @@ namespace PineTree.PdfEngine
         public bool Success { get; set; }
         public bool IsCanceled { get; set; }
         public string Error { get; set; }
+        public string ErrorCode { get; set; }
         public string FileType { get; set; }
         public string FileInfo { get; set; }
         public int PageCount { get; set; }
+        public int PixelWidth { get; set; }
+        public int PixelHeight { get; set; }
+        public double SourceUserUnit { get; set; } = 1;
         public double SourceWidthMm { get; set; }
         public double SourceHeightMm { get; set; }
         public string SourceDimensionNote { get; set; }
@@ -507,6 +672,45 @@ namespace PineTree.PdfEngine
             return RunAsync("extract", source, output, page, 1600, false, token);
         }
 
+        public static Task<OrderDocumentResult> SaveReducedPdfAsync(string source, string output, CancellationToken token)
+        {
+            if (string.Equals(Path.GetFullPath(source), Path.GetFullPath(output), StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("미리보기 원본과 다른 경로로 저장해주세요.");
+            if (!string.Equals(Path.GetExtension(output), ".pdf", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("PDF 형식으로 저장해주세요.");
+            return RunAsync("scale_down", source, output, 0, 1600, false, token);
+        }
+
+        public static Task<OrderDocumentResult> ResizeAsync(string source, string output, double scaleX, double scaleY,
+            CancellationToken token)
+        {
+            if (string.Equals(Path.GetFullPath(source), Path.GetFullPath(output), StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("원본파일과 저장 경로는 달라야 합니다.");
+            string sourceExtension = Path.GetExtension(source).ToLowerInvariant();
+            string outputExtension = Path.GetExtension(output).ToLowerInvariant();
+            string expectedExtension = sourceExtension == ".png" || sourceExtension == ".jpg" || sourceExtension == ".jpeg"
+                ? sourceExtension : ".pdf";
+            if (outputExtension != expectedExtension)
+                throw new ArgumentException(expectedExtension + " 형식으로 저장해주세요.");
+            if (scaleX <= 0 || scaleY <= 0 || double.IsNaN(scaleX) || double.IsNaN(scaleY)
+                || double.IsInfinity(scaleX) || double.IsInfinity(scaleY))
+                throw new ArgumentException("크기 조정 비율은 0보다 큰 유한한 숫자여야 합니다.");
+            string settings = new JavaScriptSerializer().Serialize(new { ScaleX = scaleX, ScaleY = scaleY });
+            return Task.Run(() => RunWorker("resize", source, output, 0, 1600, false, token, settings), token);
+        }
+
+        public static Task<string> SaveCopyAsync(string source, string output, CancellationToken token)
+        {
+            string original = Path.GetFullPath(source);
+            string destination = Path.GetFullPath(output);
+            if (string.Equals(original, destination, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("원본파일과 저장 경로는 달라야 합니다.");
+            string extension = Path.GetExtension(original);
+            if (!string.Equals(Path.GetExtension(destination), extension, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException(extension + " 형식으로 저장해주세요.");
+            return Task.Run(() => SaveOutput(original, destination, token), token);
+        }
+
         // Rectangle uses fractions of the displayed page, with its origin at the top left.
         // Normal viewport cancellation returns IsCanceled, without throwing in the debugger.
         public static Task<OrderDocumentResult> PreviewRegionAsync(string source, int page, int maxPixels,
@@ -606,8 +810,8 @@ namespace PineTree.PdfEngine
             string work = Path.Combine(Path.GetTempPath(), "PineTreePdf", requestId);
             Directory.CreateDirectory(work);
             string preview = Path.Combine(work, "preview.png");
-            string generated = Path.Combine(work, "generated.pdf");
-            string staging = null;
+            bool savesOutput = operation == "generate" || operation == "extract" || operation == "scale_down" || operation == "resize";
+            string generated = Path.Combine(work, "generated" + (operation == "resize" ? Path.GetExtension(output) : ".pdf"));
             try
             {
                 var request = new Dictionary<string, object>
@@ -615,7 +819,7 @@ namespace PineTree.PdfEngine
                     { "RequestId", requestId }, { "Operation", operation }, { "SourcePath", Path.GetFullPath(source) }, { "PageIndex", page },
                     { "WorkDirectory", work },
                     { "MaxPixels", maxPixels }, { "FullCanvas", fullCanvas },
-                    { "OutputPath", operation == "generate" || operation == "extract" ? generated : preview },
+                    { "OutputPath", savesOutput ? generated : preview },
                     { "GhostscriptDll", ghostscript }
                 };
                 var json = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
@@ -671,6 +875,8 @@ namespace PineTree.PdfEngine
                     }
                 }
                 var result = json.Deserialize<OrderDocumentResult>(File.ReadAllText(responseFile, Encoding.UTF8));
+                if (result != null && !result.Success && result.ErrorCode == "OVERSIZE_OUTPUT")
+                    throw new OversizeOutputException();
                 if (result == null || !result.Success)
                     throw new InvalidOperationException(result == null ? "파일 처리 결과가 없습니다." : result.Error);
                 if (ShouldStop(token, quietCancellation)) return new OrderDocumentResult { IsCanceled = true };
@@ -685,38 +891,44 @@ namespace PineTree.PdfEngine
                     WriteSourceCache(cacheKey, result, operation == "preview" ? File.ReadAllBytes(preview) : null);
                     if (operation == "preview") WriteSourceCache(sourceKey + "|inspect|1600|False", result);
                 }
-                if (operation == "generate" || operation == "extract")
-                using (timing?.Measure("final_pdf_save"))
-                {
-                    string final = Path.GetFullPath(output);
-                    string directory = Path.GetDirectoryName(final);
-                    Directory.CreateDirectory(directory);
-                    staging = Path.Combine(directory, ".pinetree-" + Guid.NewGuid().ToString("N") + ".tmp");
-                    using (var input = File.OpenRead(generated))
-                    using (var file = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    {
-                        var buffer = new byte[1024 * 1024];
-                        int count;
-                        while ((count = input.Read(buffer, 0, buffer.Length)) > 0)
-                        {
-                            if (ShouldStop(token, quietCancellation)) return new OrderDocumentResult { IsCanceled = true };
-                            file.Write(buffer, 0, count);
-                        }
-                        file.Flush(true);
-                    }
-                    if (ShouldStop(token, quietCancellation)) return new OrderDocumentResult { IsCanceled = true };
-                    if (File.Exists(final)) File.Replace(staging, final, null);
-                    else File.Move(staging, final);
-                    staging = null;
-                    result.OutputPath = final;
-                }
+                if (savesOutput)
+                using (timing?.Measure(operation == "resize" ? "final_resize_save" : "final_pdf_save"))
+                    result.OutputPath = SaveOutput(generated, output, token);
                 return result;
             }
             finally
             {
-                if (staging != null && File.Exists(staging)) File.Delete(staging);
                 try { Directory.Delete(work, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
+        }
+
+        private static string SaveOutput(string source, string output, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            string final = Path.GetFullPath(output);
+            string directory = Path.GetDirectoryName(final);
+            Directory.CreateDirectory(directory);
+            string staging = Path.Combine(directory, ".pinetree-" + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                using (var input = File.OpenRead(source))
+                using (var file = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    var buffer = new byte[1024 * 1024];
+                    int count;
+                    while ((count = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        file.Write(buffer, 0, count);
+                    }
+                    file.Flush(true);
+                }
+                token.ThrowIfCancellationRequested();
+                if (File.Exists(final)) File.Replace(staging, final, null);
+                else File.Move(staging, final);
+                return final;
+            }
+            finally { if (File.Exists(staging)) File.Delete(staging); }
         }
 
         private static Process StartWorker(ProcessStartInfo start, PdfTiming timing)

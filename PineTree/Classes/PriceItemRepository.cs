@@ -29,32 +29,56 @@ SELECT EquipmentId, EquipmentName FROM Equipment
 WHERE IsActive = 1 ORDER BY EquipmentId", null);
         }
 
-        private static void AppendEquipmentFilter(StringBuilder sql, List<ParamValuePair> parameters, int? equipmentId)
+        private static void AppendEquipmentFilter(StringBuilder sql, List<ParamValuePair> parameters, int? equipmentId, bool includeUnassigned = false)
         {
             if (!equipmentId.HasValue) return;
             // EXISTS keeps common items on a single row.
-            sql.AppendLine(@"AND EXISTS (
+            sql.AppendLine(@"AND (EXISTS (
     SELECT 1 FROM PriceItemEquipment pie
     INNER JOIN Equipment e ON e.EquipmentId = pie.EquipmentId
     WHERE pie.PriceItemSeqNo = pi.SeqNo
       AND e.EquipmentId = @EquipmentId AND e.IsActive = 1)");
+            if (includeUnassigned)
+                sql.AppendLine(@"OR NOT EXISTS (SELECT 1 FROM PriceItemEquipment pie WHERE pie.PriceItemSeqNo = pi.SeqNo)");
+            sql.AppendLine(")");
             parameters.Add(new ParamValuePair("@EquipmentId", equipmentId.Value));
         }
 
         public static DataTable GetPriceCategories(int? equipmentId)
         {
-            StringBuilder sql = new StringBuilder(@"
+            return GetPriceCategories(equipmentId, "PriceItems");
+        }
+
+        public static DataTable GetPineTreePriceCategories()
+        {
+            return GetPriceCategories(null, GetPineTreeCatalogTable(false));
+        }
+
+        public static DataTable GetPineTreeAccessoryPriceCategories()
+        {
+            return GetPriceCategories(null, GetPineTreeCatalogTable(true));
+        }
+
+        public static DataTable GetDesignPadPriceCategories(int equipmentId)
+        {
+            return GetPriceCategories(equipmentId, GetPineTreeCatalogTable(false), designPadProducts: true);
+        }
+
+        private static DataTable GetPriceCategories(int? equipmentId, string table, bool designPadProducts = false)
+        {
+            StringBuilder sql = new StringBuilder($@"
 SELECT pi.PriceCategory
-FROM PriceItems pi
+FROM {table} pi
 LEFT JOIN ProductCategory pc
     ON pc.Category = pi.PriceCategory
     AND pc.ParentName IS NULL
-WHERE pi.IsActive = 1
-AND pi.PriceCategory IS NOT NULL
+WHERE pi.PriceCategory IS NOT NULL
 AND pi.PriceCategory <> ''
 ");
             var parameters = new List<ParamValuePair>();
-            AppendEquipmentFilter(sql, parameters, equipmentId);
+            if (table == "PriceItems") sql.AppendLine("AND pi.IsActive = 1");
+            if (designPadProducts) sql.AppendLine("AND pi.ItemType = 'PRODUCT'");
+            AppendEquipmentFilter(sql, parameters, equipmentId, includeUnassigned: designPadProducts);
             sql.AppendLine(@"GROUP BY pi.PriceCategory, pc.SortOrder
 ORDER BY pc.SortOrder IS NULL, CAST(NULLIF(pc.SortOrder, '') AS UNSIGNED), pi.PriceCategory");
             return DB.MySqlQueryRead(sql.ToString(), parameters.ToArray());
@@ -67,17 +91,33 @@ ORDER BY pc.SortOrder IS NULL, CAST(NULLIF(pc.SortOrder, '') AS UNSIGNED), pi.Pr
 
         public static DataTable GetCategoryNames(string priceCategory, int? equipmentId)
         {
+            return GetCategoryNames(priceCategory, equipmentId, "PriceItems");
+        }
+
+        public static DataTable GetPineTreeCategoryNames(string priceCategory, bool accessory = false)
+        {
+            return GetCategoryNames(priceCategory, null, GetPineTreeCatalogTable(accessory));
+        }
+
+        public static DataTable GetDesignPadCategoryNames(string priceCategory, int equipmentId)
+        {
+            return GetCategoryNames(priceCategory, equipmentId, GetPineTreeCatalogTable(false), designPadProducts: true);
+        }
+
+        private static DataTable GetCategoryNames(string priceCategory, int? equipmentId, string table, bool designPadProducts = false)
+        {
             StringBuilder sql = new StringBuilder();
             List<ParamValuePair> parameters = new List<ParamValuePair>();
 
             sql.AppendLine("SELECT pi.CategoryName");
-            sql.AppendLine("FROM PriceItems pi");
+            sql.AppendLine($"FROM {table} pi");
             sql.AppendLine("LEFT JOIN ProductCategory pc");
             sql.AppendLine("    ON pc.Category = pi.CategoryName");
             sql.AppendLine("    AND pc.ParentName = pi.PriceCategory");
-            sql.AppendLine("WHERE pi.IsActive = 1");
-            sql.AppendLine("AND pi.CategoryName IS NOT NULL");
+            sql.AppendLine("WHERE pi.CategoryName IS NOT NULL");
             sql.AppendLine("AND pi.CategoryName <> ''");
+            if (table == "PriceItems") sql.AppendLine("AND pi.IsActive = 1");
+            if (designPadProducts) sql.AppendLine("AND pi.ItemType = 'PRODUCT'");
 
             if (!string.IsNullOrWhiteSpace(priceCategory))
             {
@@ -85,7 +125,7 @@ ORDER BY pc.SortOrder IS NULL, CAST(NULLIF(pc.SortOrder, '') AS UNSIGNED), pi.Pr
                 parameters.Add(new ParamValuePair("@PriceCategory", priceCategory.Trim()));
             }
 
-            AppendEquipmentFilter(sql, parameters, equipmentId);
+            AppendEquipmentFilter(sql, parameters, equipmentId, includeUnassigned: designPadProducts);
             sql.AppendLine("GROUP BY pi.CategoryName, pc.SortOrder");
             sql.AppendLine("ORDER BY pc.SortOrder IS NULL, CAST(NULLIF(pc.SortOrder, '') AS UNSIGNED), pi.CategoryName");
 
@@ -99,11 +139,20 @@ ORDER BY pc.SortOrder IS NULL, CAST(NULLIF(pc.SortOrder, '') AS UNSIGNED), pi.Pr
 
         public static DataTable GetPriceItemNames(string priceCategory, string categoryName, int? equipmentId)
         {
-            var sql = new StringBuilder(@"
+            return GetPriceItemNames(priceCategory, categoryName, equipmentId, "PriceItems");
+        }
+
+        public static DataTable GetDesignPadPriceItemNames(string priceCategory, string categoryName, int equipmentId)
+        {
+            return GetPriceItemNames(priceCategory, categoryName, equipmentId, GetPineTreeCatalogTable(false));
+        }
+
+        private static DataTable GetPriceItemNames(string priceCategory, string categoryName, int? equipmentId, string table)
+        {
+            var sql = new StringBuilder($@"
 SELECT pi.PriceItemName
-FROM PriceItems pi
-WHERE pi.IsActive = 1
-AND pi.ItemType = 'PRODUCT'
+FROM {table} pi
+WHERE pi.ItemType = 'PRODUCT'
 AND pi.PriceCategory = @PriceCategory
 AND pi.CategoryName = @CategoryName
 AND pi.PriceItemName IS NOT NULL
@@ -115,7 +164,8 @@ AND TRIM(pi.PriceItemName) <> ''
                 new ParamValuePair("@PriceCategory", (priceCategory ?? string.Empty).Trim()),
                 new ParamValuePair("@CategoryName", (categoryName ?? string.Empty).Trim())
             };
-            AppendEquipmentFilter(sql, parameters, equipmentId);
+            if (table == "PriceItems") sql.AppendLine("AND pi.IsActive = 1");
+            AppendEquipmentFilter(sql, parameters, equipmentId, includeUnassigned: table != "PriceItems");
             // A name may have several specifications/customer prices. Show it once
             // at its earliest configured position; new, unnumbered items go last.
             sql.AppendLine(@"GROUP BY pi.PriceItemName
@@ -156,6 +206,158 @@ ORDER BY c.CustName, c.CustCode";
             return GetPriceItems(priceCategory, categoryName, priceItemName, null, false);
         }
 
+        public static DataTable GetPriceItemsForManagement(string priceCategory, string categoryName, string priceItemName, int? equipmentId)
+        {
+            return GetPriceItems(priceCategory, categoryName, priceItemName, null, false, false,
+                equipmentId: equipmentId, managementList: true);
+        }
+
+        private static string GetPineTreeCatalogTable(bool accessory)
+        {
+            return accessory ? "PineTreeAccessory" : "PineTreeItems";
+        }
+
+        public static DataTable GetPineTreeItems(string priceCategory, string categoryName, string priceItemName, bool accessory = false)
+        {
+            var sql = new StringBuilder($@"
+SELECT pi.SeqNo, pi.PriceCategory, pi.CategoryName, pi.PriceItemName, pi.ItemCode,
+       pi.SpecText, pi.UnitName, pi.BillingBasis, NULL AS Remark
+FROM {GetPineTreeCatalogTable(accessory)} pi
+LEFT JOIN ProductCategory pcParent ON pcParent.Category = pi.PriceCategory AND pcParent.ParentName IS NULL
+LEFT JOIN ProductCategory pcChild ON pcChild.Category = pi.CategoryName AND pcChild.ParentName = pi.PriceCategory
+WHERE 1 = 1
+");
+            var parameters = new List<ParamValuePair>();
+            AppendPriceItemSearch(sql, parameters, priceCategory, categoryName, priceItemName, null, false);
+            sql.AppendLine(@"ORDER BY pcParent.SortOrder IS NULL, CAST(NULLIF(pcParent.SortOrder, '') AS UNSIGNED),
+    pi.PriceCategory, pcChild.SortOrder IS NULL, CAST(NULLIF(pcChild.SortOrder, '') AS UNSIGNED),
+    pi.CategoryName, pi.ItemCode, pi.PriceItemName, pi.SeqNo");
+            return DB.MySqlQueryRead(sql.ToString(), parameters.ToArray());
+        }
+
+        public static DataTable GetPineTreeItemCategoryOptions(string parentCategory, bool accessory = false)
+        {
+            if (parentCategory == null)
+            {
+                if (accessory)
+                {
+                    const string accessoryRootSql = @"
+SELECT Category AS Name
+FROM ProductCategory
+WHERE ParentName IS NULL
+ORDER BY SeqNo";
+                    return DB.MySqlQueryRead(accessoryRootSql, null);
+                }
+
+                const string rootSql = @"
+SELECT DISTINCT Category AS Name
+FROM ProductCategory
+WHERE ParentName IS NULL AND CategoryType = @CategoryType AND Category <> ''
+ORDER BY Name";
+                return DB.MySqlQueryRead(rootSql, new[] { new ParamValuePair("@CategoryType", "출력상품") });
+            }
+
+            if (accessory)
+            {
+                const string accessoryChildSql = @"
+SELECT Category AS Name
+FROM ProductCategory
+WHERE ParentName = @ParentCategory AND TRIM(Category) <> ''
+ORDER BY NULLIF(TRIM(SortOrder), '') IS NULL,
+         CAST(NULLIF(TRIM(SortOrder), '') AS SIGNED), SeqNo";
+                return DB.MySqlQueryRead(accessoryChildSql, new[] { new ParamValuePair("@ParentCategory", parentCategory) });
+            }
+
+            const string sql = @"
+SELECT CONVERT(Category USING utf8mb4) COLLATE utf8mb4_unicode_ci AS Name
+FROM ProductCategory WHERE ParentName = @ParentCategory AND Category <> ''
+UNION
+SELECT CategoryName FROM PineTreeItems WHERE PriceCategory = @ParentCategory AND CategoryName <> ''
+ORDER BY Name";
+            return DB.MySqlQueryRead(sql, new[] { new ParamValuePair("@ParentCategory", parentCategory) });
+        }
+
+        public static DataRow GetPineTreeItem(long seqNo, bool accessory = false)
+        {
+            DataTable items = DB.MySqlQueryRead($@"
+SELECT PriceCategory, CategoryName, PriceItemName, ItemCode, SpecText, UnitName, BillingBasis
+FROM {GetPineTreeCatalogTable(accessory)} WHERE SeqNo = @SeqNo", new[] { new ParamValuePair("@SeqNo", seqNo) });
+            return items.Rows.Count == 0 ? null : items.Rows[0];
+        }
+
+        public static void SavePineTreeItem(long? seqNo, string priceCategory, string categoryName, string itemName,
+            string itemCode, string specText, string unitName, string billingBasis, bool accessory = false)
+        {
+            const string categoryId = @"(SELECT SeqNo FROM ProductCategory
+WHERE Category = COALESCE(@CategoryName, @PriceCategory)
+AND ParentName <=> CASE WHEN @CategoryName IS NULL THEN NULL ELSE @PriceCategory END
+ORDER BY SeqNo LIMIT 1)";
+
+            string table = GetPineTreeCatalogTable(accessory);
+            string sql = seqNo.HasValue ? $@"
+UPDATE {table}
+SET ProductCategoryId = CASE WHEN PriceCategory <=> @PriceCategory AND CategoryName <=> @CategoryName
+                            THEN ProductCategoryId ELSE {categoryId} END,
+    PriceCategory = @PriceCategory, CategoryName = @CategoryName, PriceItemName = @ItemName,
+    ItemCode = @ItemCode, SpecText = @SpecText, UnitName = @UnitName, BillingBasis = @BillingBasis
+WHERE SeqNo = @SeqNo" : $@"
+INSERT INTO {table}
+    (PriceCategory, CategoryName, PriceItemName, ItemCode, SpecText, UnitName, BillingBasis, ItemType, ProductCategoryId)
+VALUES (@PriceCategory, @CategoryName, @ItemName, @ItemCode, @SpecText, @UnitName, @BillingBasis, @ItemType, {categoryId})";
+
+            int affected = DB.Execute(sql, new[]
+            {
+                new ParamValuePair("@SeqNo", seqNo),
+                new ParamValuePair("@PriceCategory", priceCategory.Trim()),
+                new ParamValuePair("@CategoryName", EmptyToNull(categoryName)),
+                new ParamValuePair("@ItemName", itemName.Trim()),
+                new ParamValuePair("@ItemCode", itemCode.Trim()),
+                new ParamValuePair("@SpecText", EmptyToNull(specText)),
+                new ParamValuePair("@UnitName", EmptyToNull(unitName)),
+                new ParamValuePair("@BillingBasis", EmptyToNull(billingBasis) ?? "AREA"),
+                new ParamValuePair("@ItemType", accessory ? "ACCESSORY" : "PRODUCT")
+            });
+            if (seqNo.HasValue && affected == 0 && GetPineTreeItem(seqNo.Value, accessory) == null)
+                throw new InvalidOperationException("수정할 품목을 찾을 수 없습니다.");
+        }
+
+        public static DataTable GetProductGradePrices(string priceCategory, string categoryName, string priceItemName, int? equipmentId)
+        {
+            var sql = new StringBuilder(@"
+SELECT pi.PriceItemName,
+    MAX(CASE WHEN price.PricesGrade = 'BASE' THEN price.UnitPrice END) AS BasePrice,
+    MAX(CASE WHEN price.PricesGrade = 'A' THEN price.UnitPrice END) AS PriceA,
+    MAX(CASE WHEN price.PricesGrade = 'B' THEN price.UnitPrice END) AS PriceB,
+    MAX(CASE WHEN price.PricesGrade = 'C' THEN price.UnitPrice END) AS PriceC
+FROM PriceItems pi
+LEFT JOIN (
+    SELECT PriceItemSeqNo, PricesGrade, UnitPrice,
+        ROW_NUMBER() OVER (PARTITION BY PriceItemSeqNo, PricesGrade
+            ORDER BY ApplyFrom DESC, PriceItemPriceId DESC) AS GradeRank
+    FROM PriceItemPrices
+    WHERE ApplyFrom <= CURDATE() AND (EffectiveTo IS NULL OR EffectiveTo >= CURDATE())
+) price ON price.PriceItemSeqNo = pi.SeqNo AND price.GradeRank = 1
+WHERE pi.IsActive = 1
+");
+            var parameters = new List<ParamValuePair>();
+            AppendPriceItemSearch(sql, parameters, priceCategory, categoryName, priceItemName, equipmentId, false);
+            sql.AppendLine("GROUP BY pi.SeqNo, pi.PriceCategory, pi.CategoryName, pi.PriceItemName");
+            sql.AppendLine("ORDER BY pi.PriceCategory, pi.CategoryName, pi.PriceItemName, pi.SeqNo");
+            return DB.MySqlQueryRead(sql.ToString(), parameters.ToArray());
+        }
+
+        public static DataTable GetCustomerPriceItemGrades()
+        {
+            const string sql = @"
+SELECT c.CustName, pi.PriceItemName, grades.PricesGrade
+FROM CustomerPriceItemGrades grades
+INNER JOIN Customers c ON c.CustCode = grades.CustCode
+INNER JOIN PriceItems pi ON pi.SeqNo = grades.PriceItemSeqNo
+WHERE pi.IsActive = 1
+ORDER BY c.CustName, pi.PriceItemName, c.CustCode, pi.SeqNo";
+            return DB.MySqlQueryRead(sql, null);
+        }
+
         public static DataTable GetPriceItems(string priceCategory, string categoryName, string priceItemName, string custCode)
         {
             return GetPriceItems(priceCategory, categoryName, priceItemName, custCode, false);
@@ -185,6 +387,47 @@ ORDER BY c.CustName, c.CustCode";
         {
             using (var candidates = GetPriceItems(priceCategory, categoryName, priceItemName, custCode, false, false, accessoriesOnly: true))
                 return SelectAccessoryPrices(candidates, custCode);
+        }
+
+        public static DataTable GetPineTreeAccessoryPickerItems(string priceCategory, string categoryName, string priceItemName, string custCode)
+        {
+            var sql = new StringBuilder(@"
+SELECT pi.SeqNo, pi.ItemType, pi.Material, pi.PriceCategory, pi.CategoryName, pi.PriceItemName,
+       pi.ItemCode, pi.SpecText, pi.UnitName, pi.BillingBasis,
+       COALESCE(price.PriceItemSeqNo, legacy.SeqNo) AS OrderPriceItemSeqNo,
+       CASE WHEN price.PriceItemSeqNo <> legacy.SeqNo THEN @CustCode ELSE legacy.CustCode END AS CustCode,
+       price.PriceItemPriceId, price.PriceName, price.UnitPrice AS CurrentUnitPrice, price.ApplyFrom, price.Remark
+FROM PineTreeAccessory pi
+LEFT JOIN PriceItems legacy ON legacy.ItemCode = pi.ItemCode AND legacy.IsActive = 1
+LEFT JOIN ProductCategory pcParent ON pcParent.Category = pi.PriceCategory AND pcParent.ParentName IS NULL
+LEFT JOIN ProductCategory pcChild ON pcChild.Category = pi.CategoryName AND pcChild.ParentName = pi.PriceCategory
+LEFT JOIN PriceItemPrices price ON price.PriceItemPriceId = (
+    SELECT rate.PriceItemPriceId
+    FROM PriceItemPrices rate
+    INNER JOIN PriceItems ratedItem ON ratedItem.SeqNo = rate.PriceItemSeqNo
+    WHERE ratedItem.IsActive = 1 AND rate.PricesGrade = 'BASE'
+      AND rate.ApplyFrom <= CURDATE() AND (rate.EffectiveTo IS NULL OR rate.EffectiveTo >= CURDATE())
+      AND (ratedItem.SeqNo = legacy.SeqNo OR (
+          @CustCode <> '' AND ratedItem.CustCode = @CustCode
+          AND TRIM(COALESCE(legacy.CustCode, '')) = ''
+          AND TRIM(ratedItem.Material) IN ('부품', '구성품')
+          AND TRIM(COALESCE(ratedItem.Material, '')) = TRIM(COALESCE(legacy.Material, ''))
+          AND ratedItem.PriceCategory = legacy.PriceCategory
+          AND TRIM(COALESCE(ratedItem.CategoryName, '')) = TRIM(COALESCE(legacy.CategoryName, ''))
+          AND ratedItem.NormalizedPriceItemName = legacy.NormalizedPriceItemName
+          AND TRIM(COALESCE(ratedItem.SpecText, '')) = TRIM(COALESCE(legacy.SpecText, ''))
+          AND TRIM(COALESCE(ratedItem.UnitName, '')) = TRIM(COALESCE(legacy.UnitName, ''))
+          AND TRIM(ratedItem.BillingBasis) = TRIM(legacy.BillingBasis)))
+    ORDER BY (TRIM(COALESCE(ratedItem.CustCode, '')) <> '') DESC, rate.ApplyFrom DESC, rate.PriceItemPriceId DESC
+    LIMIT 1)
+WHERE (TRIM(COALESCE(legacy.CustCode, '')) = '' OR legacy.CustCode = @CustCode)
+");
+            var parameters = new List<ParamValuePair> { new ParamValuePair("@CustCode", (custCode ?? string.Empty).Trim()) };
+            AppendPriceItemSearch(sql, parameters, priceCategory, categoryName, priceItemName, null, false);
+            sql.AppendLine(@"ORDER BY pcParent.SortOrder IS NULL, CAST(NULLIF(pcParent.SortOrder, '') AS UNSIGNED),
+    pi.PriceCategory, pcChild.SortOrder IS NULL, CAST(NULLIF(pcChild.SortOrder, '') AS UNSIGNED),
+    pi.CategoryName, pi.ItemCode, pi.PriceItemName, pi.SeqNo");
+            return DB.MySqlQueryRead(sql.ToString(), parameters.ToArray());
         }
 
         private static string AccessoryPriceKey(DataRow row)
@@ -219,7 +462,7 @@ ORDER BY c.CustName, c.CustCode";
             return result;
         }
 
-        private static DataTable GetPriceItems(string priceCategory, string categoryName, string priceItemName, string custCode, bool dedicatedOnly, bool basicOnly, bool nullCustomerOnly = false, int? equipmentId = null, bool productsOnly = false, bool accessoriesOnly = false)
+        private static DataTable GetPriceItems(string priceCategory, string categoryName, string priceItemName, string custCode, bool dedicatedOnly, bool basicOnly, bool nullCustomerOnly = false, int? equipmentId = null, bool productsOnly = false, bool accessoriesOnly = false, bool managementList = false)
         {
             StringBuilder sql = new StringBuilder();
             List<ParamValuePair> parameters = new List<ParamValuePair>();
@@ -236,8 +479,11 @@ ORDER BY c.CustName, c.CustCode";
             }
             sql.AppendLine("    pi.SeqNo,");
             if (accessoriesOnly) sql.AppendLine("    pi.ItemType, pi.Material,");
-            sql.AppendLine("    pi.CustCode,");
-            sql.AppendLine("    c.CustName AS SpecialCustName,");
+            if (!managementList)
+            {
+                sql.AppendLine("    pi.CustCode,");
+                sql.AppendLine("    c.CustName AS SpecialCustName,");
+            }
             sql.AppendLine("    pi.PriceCategory,");
             sql.AppendLine("    pi.CategoryName,");
             sql.AppendLine("    pi.PriceItemName,");
@@ -245,10 +491,13 @@ ORDER BY c.CustName, c.CustCode";
             sql.AppendLine("    pi.SpecText,");
             sql.AppendLine("    pi.UnitName,");
             sql.AppendLine("    pi.BillingBasis,");
-            sql.AppendLine("    price.PriceItemPriceId,");
-            sql.AppendLine("    price.PriceName,");
-            sql.AppendLine("    price.UnitPrice AS CurrentUnitPrice,");
-            sql.AppendLine("    price.ApplyFrom,");
+            if (!managementList)
+            {
+                sql.AppendLine("    price.PriceItemPriceId,");
+                sql.AppendLine("    price.PriceName,");
+                sql.AppendLine("    price.UnitPrice AS CurrentUnitPrice,");
+                sql.AppendLine("    price.ApplyFrom,");
+            }
             sql.AppendLine("    price.Remark");
             sql.AppendLine("FROM PriceItems pi");
             sql.AppendLine("LEFT JOIN ProductCategory pcParent");
@@ -257,13 +506,17 @@ ORDER BY c.CustName, c.CustCode";
             sql.AppendLine("LEFT JOIN ProductCategory pcChild");
             sql.AppendLine("    ON pcChild.Category = pi.CategoryName");
             sql.AppendLine("    AND pcChild.ParentName = pi.PriceCategory");
-            sql.AppendLine("LEFT JOIN Customers c");
-            sql.AppendLine("    ON c.CustCode = pi.CustCode");
+            if (!managementList)
+            {
+                sql.AppendLine("LEFT JOIN Customers c");
+                sql.AppendLine("    ON c.CustCode = pi.CustCode");
+            }
             sql.AppendLine("LEFT JOIN PriceItemPrices price");
             sql.AppendLine("    ON price.PriceItemPriceId = (");
             sql.AppendLine("        SELECT p2.PriceItemPriceId");
             sql.AppendLine("        FROM PriceItemPrices p2");
             sql.AppendLine("        WHERE p2.PriceItemSeqNo = pi.SeqNo");
+            sql.AppendLine("        AND p2.PricesGrade = 'BASE'");
             sql.AppendLine("        AND p2.ApplyFrom <= CURDATE()");
             sql.AppendLine("        AND (p2.EffectiveTo IS NULL OR p2.EffectiveTo >= CURDATE())");
             sql.AppendLine("        ORDER BY p2.ApplyFrom DESC, p2.PriceItemPriceId DESC");
@@ -294,25 +547,7 @@ ORDER BY c.CustName, c.CustCode";
                 parameters.Add(new ParamValuePair("@CustCode", custCode.Trim()));
             }
 
-            if (!string.IsNullOrWhiteSpace(priceCategory))
-            {
-                sql.AppendLine("AND pi.PriceCategory = @PriceCategory");
-                parameters.Add(new ParamValuePair("@PriceCategory", priceCategory.Trim()));
-            }
-
-            if (!string.IsNullOrWhiteSpace(categoryName))
-            {
-                sql.AppendLine("AND pi.CategoryName = @CategoryName");
-                parameters.Add(new ParamValuePair("@CategoryName", categoryName.Trim()));
-            }
-
-            if (!string.IsNullOrWhiteSpace(priceItemName))
-            {
-                sql.AppendLine(productsOnly ? "AND pi.PriceItemName = @PriceItemName" : "AND pi.PriceItemName LIKE @PriceItemName");
-                parameters.Add(new ParamValuePair("@PriceItemName", productsOnly ? priceItemName.Trim() : "%" + priceItemName.Trim() + "%"));
-            }
-
-            AppendEquipmentFilter(sql, parameters, equipmentId);
+            AppendPriceItemSearch(sql, parameters, priceCategory, categoryName, priceItemName, equipmentId, productsOnly);
             sql.AppendLine("ORDER BY");
             sql.AppendLine("    pcParent.SortOrder IS NULL,");
             sql.AppendLine("    CAST(NULLIF(pcParent.SortOrder, '') AS UNSIGNED),");
@@ -320,12 +555,37 @@ ORDER BY c.CustName, c.CustCode";
             sql.AppendLine("    pcChild.SortOrder IS NULL,");
             sql.AppendLine("    CAST(NULLIF(pcChild.SortOrder, '') AS UNSIGNED),");
             sql.AppendLine("    pi.CategoryName,");
-            sql.AppendLine("    pi.CustCode IS NULL,");
-            sql.AppendLine("    c.CustName,");
+            if (!managementList)
+            {
+                sql.AppendLine("    pi.CustCode IS NULL,");
+                sql.AppendLine("    c.CustName,");
+            }
             sql.AppendLine("    pi.ItemCode,");
             sql.AppendLine("    pi.PriceItemName");
 
             return DB.MySqlQueryRead(sql.ToString(), parameters.ToArray());
+        }
+
+        private static void AppendPriceItemSearch(StringBuilder sql, List<ParamValuePair> parameters, string priceCategory,
+            string categoryName, string priceItemName, int? equipmentId, bool exactItemName)
+        {
+            if (!string.IsNullOrWhiteSpace(priceCategory))
+            {
+                sql.AppendLine("AND pi.PriceCategory = @PriceCategory");
+                parameters.Add(new ParamValuePair("@PriceCategory", priceCategory.Trim()));
+            }
+            if (!string.IsNullOrWhiteSpace(categoryName))
+            {
+                sql.AppendLine("AND pi.CategoryName = @CategoryName");
+                parameters.Add(new ParamValuePair("@CategoryName", categoryName.Trim()));
+            }
+            if (!string.IsNullOrWhiteSpace(priceItemName))
+            {
+                sql.AppendLine(exactItemName ? "AND pi.PriceItemName = @PriceItemName" : "AND pi.PriceItemName LIKE @PriceItemName");
+                string itemName = priceItemName.Trim();
+                parameters.Add(new ParamValuePair("@PriceItemName", exactItemName ? itemName : "%" + itemName + "%"));
+            }
+            AppendEquipmentFilter(sql, parameters, equipmentId);
         }
 
         public static DataTable GetPriceNames()
@@ -335,7 +595,8 @@ SELECT
     PriceName,
     MAX(ApplyFrom) AS LastApplyFrom
 FROM PriceItemPrices
-WHERE PriceName IS NOT NULL
+WHERE PricesGrade = 'BASE'
+AND PriceName IS NOT NULL
 AND PriceName <> ''
 GROUP BY PriceName
 ORDER BY LastApplyFrom DESC, PriceName";
@@ -353,7 +614,8 @@ SELECT
     EffectiveTo,
     Remark
 FROM PriceItemPrices
-WHERE PriceName = @PriceName
+WHERE PricesGrade = 'BASE'
+AND PriceName = @PriceName
 ORDER BY ApplyFrom DESC, PriceItemPriceId DESC
 LIMIT 1";
 
@@ -390,6 +652,7 @@ LEFT JOIN PriceItemPrices price
         SELECT p2.PriceItemPriceId
         FROM PriceItemPrices p2
         WHERE p2.PriceItemSeqNo = pi.SeqNo
+        AND p2.PricesGrade = 'BASE'
         ORDER BY p2.ApplyFrom DESC, p2.PriceItemPriceId DESC
         LIMIT 1
     )
@@ -405,10 +668,20 @@ WHERE pi.SeqNo = @SeqNo";
 
         public static string GetNextItemCode(int year)
         {
+            return GetNextItemCode(year, "PriceItems");
+        }
+
+        public static string GetNextPineTreeItemCode(int year, bool accessory = false)
+        {
+            return GetNextItemCode(year, GetPineTreeCatalogTable(accessory));
+        }
+
+        private static string GetNextItemCode(int year, string table)
+        {
             string prefix = year.ToString("D4", System.Globalization.CultureInfo.InvariantCulture) + "-";
-            string sql = @"
+            string sql = $@"
 SELECT COALESCE(MAX(CAST(RIGHT(ItemCode, 4) AS UNSIGNED)), 0)
-FROM PriceItems
+FROM {table}
 WHERE CHAR_LENGTH(ItemCode) = 9
 AND ItemCode REGEXP @ItemCodePattern";
 
@@ -428,9 +701,19 @@ AND ItemCode REGEXP @ItemCodePattern";
 
         public static bool ExistsItemCode(string itemCode, long? exceptSeqNo)
         {
-            string sql = @"
+            return ExistsItemCode(itemCode, exceptSeqNo, "PriceItems");
+        }
+
+        public static bool ExistsPineTreeItemCode(string itemCode, long? exceptSeqNo, bool accessory = false)
+        {
+            return ExistsItemCode(itemCode, exceptSeqNo, GetPineTreeCatalogTable(accessory));
+        }
+
+        private static bool ExistsItemCode(string itemCode, long? exceptSeqNo, string table)
+        {
+            string sql = $@"
 SELECT COUNT(*)
-FROM PriceItems
+FROM {table}
 WHERE ItemCode = @ItemCode";
 
             List<ParamValuePair> parameters = new List<ParamValuePair>
@@ -564,6 +847,32 @@ WHERE SeqNo = @SeqNo";
                 new ParamValuePair("@DefaultAreaPerQty", GetDefaultAreaPerQty(defaultWidth, defaultHeight)),
                 new ParamValuePair("@IsActive", isActive ? 1 : 0)
             });
+        }
+
+        public static void DeactivatePriceItems(IReadOnlyList<long> seqNos)
+        {
+            ExecutePriceItemRemoval("UPDATE PriceItems SET IsActive = 0 WHERE IsActive = 1 AND SeqNo IN (", seqNos);
+        }
+
+        public static void DeletePineTreeItems(IReadOnlyList<long> seqNos, bool accessory = false)
+        {
+            ExecutePriceItemRemoval($"DELETE FROM {GetPineTreeCatalogTable(accessory)} WHERE SeqNo IN (", seqNos);
+        }
+
+        private static void ExecutePriceItemRemoval(string sql, IReadOnlyList<long> seqNos)
+        {
+            if (seqNos.Count == 0) return;
+
+            var parameterNames = new string[seqNos.Count];
+            var parameters = new ParamValuePair[seqNos.Count];
+            for (int index = 0; index < seqNos.Count; index++)
+            {
+                string parameterName = "@SeqNo" + index;
+                parameterNames[index] = parameterName;
+                parameters[index] = new ParamValuePair(parameterName, seqNos[index]);
+            }
+
+            DB.Execute(sql + string.Join(", ", parameterNames) + ")", parameters);
         }
 
         public static void InsertPriceItemPrice(long priceItemSeqNo, string priceName, decimal unitPrice, DateTime applyFrom, string remark)

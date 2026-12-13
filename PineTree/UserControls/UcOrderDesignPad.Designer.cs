@@ -48,6 +48,7 @@
             this.inputLabel21 = new C1.Win.C1InputPanel.InputLabel();
             this.tbDeliveryFee = new C1.Win.C1InputPanel.InputNumericBox();
             this.btnConsignee = new C1.Win.C1InputPanel.InputButton();
+            this.tbConsignee = new C1.Win.C1InputPanel.InputTextBox();
             this.tbZipcode = new C1.Win.C1InputPanel.InputTextBox();
             this.tbAddress = new C1.Win.C1InputPanel.InputTextBox();
             this.inputLabel14 = new C1.Win.C1InputPanel.InputLabel();
@@ -62,6 +63,7 @@
             this.panel9 = new System.Windows.Forms.Panel();
             this.panel11 = new System.Windows.Forms.Panel();
             this.panel12 = new System.Windows.Forms.Panel();
+            this.btnResize = new C1.Win.C1Input.C1Button();
             this.btnFlip = new C1.Win.C1Input.C1Button();
             this.btn90CCW = new C1.Win.C1Input.C1Button();
             this.btn90CW = new C1.Win.C1Input.C1Button();
@@ -128,7 +130,12 @@
             this.rbEquipment2 = new C1.Win.C1InputPanel.InputRadioButton();
             this.btnOrderHist = new C1.Win.C1InputPanel.InputButton();
             this.btnCustList = new C1.Win.C1InputPanel.InputButton();
-            this.tbConsignee = new C1.Win.C1InputPanel.InputTextBox();
+            this.label18 = new System.Windows.Forms.Label();
+            this.tbImageWidth = new C1.Win.C1Input.C1NumericEdit();
+            this.label19 = new System.Windows.Forms.Label();
+            this.label20 = new System.Windows.Forms.Label();
+            this.tbImageHeight = new C1.Win.C1Input.C1NumericEdit();
+            this.label21 = new System.Windows.Forms.Label();
             ((System.ComponentModel.ISupportInitialize)(this.c1InputPanel1)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.c1SplitContainer1)).BeginInit();
             this.c1SplitContainer1.SuspendLayout();
@@ -140,6 +147,7 @@
             this.panel9.SuspendLayout();
             this.panel11.SuspendLayout();
             this.panel12.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.btnResize)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.btnFlip)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.btn90CCW)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.btn90CW)).BeginInit();
@@ -169,6 +177,8 @@
             this.panel4.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.c1InputPanel4)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.c1InputPanel6)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.tbImageWidth)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.tbImageHeight)).BeginInit();
             this.SuspendLayout();
             // 
             // c1InputPanel1
@@ -355,6 +365,13 @@
             this.btnConsignee.Text = "주문자 및 배송 정보";
             this.btnConsignee.Click += new System.EventHandler(this.btnConsignee_Click);
             // 
+            // tbConsignee
+            // 
+            this.tbConsignee.Name = "tbConsignee";
+            this.tbConsignee.Padding = new System.Windows.Forms.Padding(3, 3, 0, 0);
+            this.tbConsignee.ReadOnly = true;
+            this.tbConsignee.Width = 115;
+            // 
             // tbZipcode
             // 
             this.tbZipcode.Break = C1.Win.C1InputPanel.BreakType.None;
@@ -495,20 +512,31 @@
             // 
             // panel12
             // 
+            this.panel12.Controls.Add(this.btnResize);
             this.panel12.Controls.Add(this.btnFlip);
             this.panel12.Controls.Add(this.btn90CCW);
             this.panel12.Controls.Add(this.btn90CW);
             this.panel12.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.panel12.Location = new System.Drawing.Point(701, 0);
+            this.panel12.Location = new System.Drawing.Point(660, 0);
             this.panel12.Name = "panel12";
-            this.panel12.Size = new System.Drawing.Size(291, 44);
+            this.panel12.Size = new System.Drawing.Size(332, 44);
             this.panel12.TabIndex = 2;
+            // 
+            // btnResize
+            // 
+            this.btnResize.Location = new System.Drawing.Point(315, 12);
+            this.btnResize.Name = "btnResize";
+            this.btnResize.Size = new System.Drawing.Size(87, 23);
+            this.btnResize.TabIndex = 0;
+            this.btnResize.Text = "크기 조정";
+            this.btnResize.UseVisualStyleBackColor = true;
+            this.btnResize.VisualStyleBaseStyle = C1.Win.C1Input.VisualStyle.Office2010Silver;
             // 
             // btnFlip
             // 
             this.btnFlip.Location = new System.Drawing.Point(222, 12);
             this.btnFlip.Name = "btnFlip";
-            this.btnFlip.Size = new System.Drawing.Size(105, 23);
+            this.btnFlip.Size = new System.Drawing.Size(87, 23);
             this.btnFlip.TabIndex = 0;
             this.btnFlip.Text = "좌우대칭";
             this.btnFlip.UseVisualStyleBackColor = true;
@@ -543,7 +571,7 @@
             this.tbFileInfo.Location = new System.Drawing.Point(0, 0);
             this.tbFileInfo.Multiline = true;
             this.tbFileInfo.Name = "tbFileInfo";
-            this.tbFileInfo.Size = new System.Drawing.Size(701, 44);
+            this.tbFileInfo.Size = new System.Drawing.Size(660, 44);
             this.tbFileInfo.TabIndex = 1;
             this.tbFileInfo.Tag = null;
             this.tbFileInfo.TextDetached = true;
@@ -643,11 +671,17 @@
             this.panel5.Controls.Add(this.label6);
             this.panel5.Controls.Add(this.label14);
             this.panel5.Controls.Add(this.label7);
+            this.panel5.Controls.Add(this.tbImageHeight);
+            this.panel5.Controls.Add(this.tbImageWidth);
             this.panel5.Controls.Add(this.tbArea);
+            this.panel5.Controls.Add(this.label20);
             this.panel5.Controls.Add(this.label12);
+            this.panel5.Controls.Add(this.label18);
             this.panel5.Controls.Add(this.label5);
             this.panel5.Controls.Add(this.label3);
             this.panel5.Controls.Add(this.label10);
+            this.panel5.Controls.Add(this.label21);
+            this.panel5.Controls.Add(this.label19);
             this.panel5.Controls.Add(this.label4);
             this.panel5.Controls.Add(this.label17);
             this.panel5.Controls.Add(this.label16);
@@ -671,7 +705,7 @@
             this.tbAccessory.Calculator.VisualStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbAccessory.Calculator.VisualStyleBaseStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbAccessory.ImagePadding = new System.Windows.Forms.Padding(0);
-            this.tbAccessory.Location = new System.Drawing.Point(636, 23);
+            this.tbAccessory.Location = new System.Drawing.Point(819, 23);
             this.tbAccessory.Name = "tbAccessory";
             this.tbAccessory.Size = new System.Drawing.Size(82, 19);
             this.tbAccessory.TabIndex = 4;
@@ -682,7 +716,7 @@
             // 
             this.label13.AutoSize = true;
             this.label13.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label13.Location = new System.Drawing.Point(634, 8);
+            this.label13.Location = new System.Drawing.Point(817, 8);
             this.label13.Name = "label13";
             this.label13.Size = new System.Drawing.Size(41, 12);
             this.label13.TabIndex = 2;
@@ -698,7 +732,7 @@
             this.tbWorkSum.Calculator.VisualStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbWorkSum.Calculator.VisualStyleBaseStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbWorkSum.ImagePadding = new System.Windows.Forms.Padding(0);
-            this.tbWorkSum.Location = new System.Drawing.Point(304, 24);
+            this.tbWorkSum.Location = new System.Drawing.Point(487, 24);
             this.tbWorkSum.Name = "tbWorkSum";
             this.tbWorkSum.Size = new System.Drawing.Size(82, 19);
             this.tbWorkSum.TabIndex = 4;
@@ -709,7 +743,7 @@
             // 
             this.label11.AutoSize = true;
             this.label11.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label11.Location = new System.Drawing.Point(302, 9);
+            this.label11.Location = new System.Drawing.Point(485, 9);
             this.label11.Name = "label11";
             this.label11.Size = new System.Drawing.Size(41, 12);
             this.label11.TabIndex = 2;
@@ -726,7 +760,7 @@
             this.tbTotalAmount.Calculator.VisualStyleBaseStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbTotalAmount.Font = new System.Drawing.Font("굴림", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(129)));
             this.tbTotalAmount.ImagePadding = new System.Windows.Forms.Padding(0);
-            this.tbTotalAmount.Location = new System.Drawing.Point(761, 23);
+            this.tbTotalAmount.Location = new System.Drawing.Point(944, 23);
             this.tbTotalAmount.Name = "tbTotalAmount";
             this.tbTotalAmount.Size = new System.Drawing.Size(119, 19);
             this.tbTotalAmount.TabIndex = 4;
@@ -738,7 +772,7 @@
             this.label15.AutoSize = true;
             this.label15.Font = new System.Drawing.Font("굴림", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(129)));
             this.label15.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label15.Location = new System.Drawing.Point(759, 8);
+            this.label15.Location = new System.Drawing.Point(942, 8);
             this.label15.Name = "label15";
             this.label15.Size = new System.Drawing.Size(57, 12);
             this.label15.TabIndex = 2;
@@ -754,7 +788,7 @@
             this.tbAmount.Calculator.VisualStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbAmount.Calculator.VisualStyleBaseStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbAmount.ImagePadding = new System.Windows.Forms.Padding(0);
-            this.tbAmount.Location = new System.Drawing.Point(422, 23);
+            this.tbAmount.Location = new System.Drawing.Point(605, 23);
             this.tbAmount.Name = "tbAmount";
             this.tbAmount.Size = new System.Drawing.Size(88, 19);
             this.tbAmount.TabIndex = 4;
@@ -765,7 +799,7 @@
             // 
             this.label9.AutoSize = true;
             this.label9.ForeColor = System.Drawing.Color.BlueViolet;
-            this.label9.Location = new System.Drawing.Point(420, 8);
+            this.label9.Location = new System.Drawing.Point(603, 8);
             this.label9.Name = "label9";
             this.label9.Size = new System.Drawing.Size(29, 12);
             this.label9.TabIndex = 2;
@@ -781,7 +815,7 @@
             this.tbQty.Calculator.VisualStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbQty.Calculator.VisualStyleBaseStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbQty.ImagePadding = new System.Windows.Forms.Padding(0);
-            this.tbQty.Location = new System.Drawing.Point(535, 24);
+            this.tbQty.Location = new System.Drawing.Point(718, 24);
             this.tbQty.Name = "tbQty";
             this.tbQty.Size = new System.Drawing.Size(67, 19);
             this.tbQty.TabIndex = 4;
@@ -792,7 +826,7 @@
             // 
             this.label8.AutoSize = true;
             this.label8.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label8.Location = new System.Drawing.Point(533, 9);
+            this.label8.Location = new System.Drawing.Point(716, 9);
             this.label8.Name = "label8";
             this.label8.Size = new System.Drawing.Size(29, 12);
             this.label8.TabIndex = 2;
@@ -808,7 +842,7 @@
             this.tbUnitPrice.Calculator.VisualStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbUnitPrice.Calculator.VisualStyleBaseStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbUnitPrice.ImagePadding = new System.Windows.Forms.Padding(0);
-            this.tbUnitPrice.Location = new System.Drawing.Point(198, 23);
+            this.tbUnitPrice.Location = new System.Drawing.Point(381, 23);
             this.tbUnitPrice.Name = "tbUnitPrice";
             this.tbUnitPrice.Size = new System.Drawing.Size(82, 19);
             this.tbUnitPrice.TabIndex = 4;
@@ -819,7 +853,7 @@
             // 
             this.label6.AutoSize = true;
             this.label6.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label6.Location = new System.Drawing.Point(196, 8);
+            this.label6.Location = new System.Drawing.Point(379, 8);
             this.label6.Name = "label6";
             this.label6.Size = new System.Drawing.Size(29, 12);
             this.label6.TabIndex = 2;
@@ -830,7 +864,7 @@
             this.label14.AutoSize = true;
             this.label14.Font = new System.Drawing.Font("굴림", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(129)));
             this.label14.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label14.Location = new System.Drawing.Point(735, 20);
+            this.label14.Location = new System.Drawing.Point(918, 20);
             this.label14.Name = "label14";
             this.label14.Size = new System.Drawing.Size(16, 16);
             this.label14.TabIndex = 2;
@@ -841,7 +875,7 @@
             this.label7.AutoSize = true;
             this.label7.Font = new System.Drawing.Font("굴림", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(129)));
             this.label7.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label7.Location = new System.Drawing.Point(402, 19);
+            this.label7.Location = new System.Drawing.Point(585, 19);
             this.label7.Name = "label7";
             this.label7.Size = new System.Drawing.Size(16, 16);
             this.label7.TabIndex = 2;
@@ -857,9 +891,9 @@
             this.tbArea.Calculator.VisualStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbArea.Calculator.VisualStyleBaseStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
             this.tbArea.ImagePadding = new System.Windows.Forms.Padding(0);
-            this.tbArea.Location = new System.Drawing.Point(96, 23);
+            this.tbArea.Location = new System.Drawing.Point(287, 23);
             this.tbArea.Name = "tbArea";
-            this.tbArea.Size = new System.Drawing.Size(75, 19);
+            this.tbArea.Size = new System.Drawing.Size(69, 19);
             this.tbArea.TabIndex = 4;
             this.tbArea.Tag = null;
             this.tbArea.VisibleButtons = C1.Win.C1Input.DropDownControlButtonFlags.None;
@@ -869,7 +903,7 @@
             this.label12.AutoSize = true;
             this.label12.Font = new System.Drawing.Font("굴림", 15.75F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(129)));
             this.label12.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label12.Location = new System.Drawing.Point(608, 17);
+            this.label12.Location = new System.Drawing.Point(791, 17);
             this.label12.Name = "label12";
             this.label12.Size = new System.Drawing.Size(21, 21);
             this.label12.TabIndex = 2;
@@ -880,7 +914,7 @@
             this.label5.AutoSize = true;
             this.label5.Font = new System.Drawing.Font("굴림", 15.75F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(129)));
             this.label5.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label5.Location = new System.Drawing.Point(283, 16);
+            this.label5.Location = new System.Drawing.Point(466, 16);
             this.label5.Name = "label5";
             this.label5.Size = new System.Drawing.Size(21, 21);
             this.label5.TabIndex = 2;
@@ -890,7 +924,7 @@
             // 
             this.label3.AutoSize = true;
             this.label3.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label3.Location = new System.Drawing.Point(94, 8);
+            this.label3.Location = new System.Drawing.Point(286, 8);
             this.label3.Name = "label3";
             this.label3.Size = new System.Drawing.Size(29, 12);
             this.label3.TabIndex = 2;
@@ -900,7 +934,7 @@
             // 
             this.label10.AutoSize = true;
             this.label10.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label10.Location = new System.Drawing.Point(516, 20);
+            this.label10.Location = new System.Drawing.Point(699, 20);
             this.label10.Name = "label10";
             this.label10.Size = new System.Drawing.Size(13, 12);
             this.label10.TabIndex = 2;
@@ -910,7 +944,7 @@
             // 
             this.label4.AutoSize = true;
             this.label4.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label4.Location = new System.Drawing.Point(179, 21);
+            this.label4.Location = new System.Drawing.Point(362, 21);
             this.label4.Name = "label4";
             this.label4.Size = new System.Drawing.Size(13, 12);
             this.label4.TabIndex = 2;
@@ -921,7 +955,7 @@
             this.label17.AutoSize = true;
             this.label17.Font = new System.Drawing.Font("맑은 고딕", 14.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(129)));
             this.label17.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
-            this.label17.Location = new System.Drawing.Point(385, 12);
+            this.label17.Location = new System.Drawing.Point(568, 12);
             this.label17.Name = "label17";
             this.label17.Size = new System.Drawing.Size(18, 25);
             this.label17.TabIndex = 2;
@@ -1023,10 +1057,10 @@
             this.FGrid1.AllowSorting = C1.Win.C1FlexGrid.AllowSortingEnum.None;
             this.FGrid1.ColumnInfo = "10,0,0,0,0,100,Columns:";
             this.FGrid1.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.FGrid1.Location = new System.Drawing.Point(0, 62);
+            this.FGrid1.Location = new System.Drawing.Point(0, 72);
             this.FGrid1.Name = "FGrid1";
             this.FGrid1.Rows.DefaultSize = 20;
-            this.FGrid1.Size = new System.Drawing.Size(356, 202);
+            this.FGrid1.Size = new System.Drawing.Size(356, 192);
             this.FGrid1.TabIndex = 7;
             this.FGrid1.VisualStyle = C1.Win.C1FlexGrid.VisualStyle.Office2010Silver;
             // 
@@ -1039,24 +1073,24 @@
             this.panel1.Dock = System.Windows.Forms.DockStyle.Top;
             this.panel1.Location = new System.Drawing.Point(0, 27);
             this.panel1.Name = "panel1";
-            this.panel1.Size = new System.Drawing.Size(356, 35);
+            this.panel1.Size = new System.Drawing.Size(356, 45);
             this.panel1.TabIndex = 2;
             // 
             // c1Button2
             // 
             this.c1Button2.Image = ((System.Drawing.Image)(resources.GetObject("c1Button2.Image")));
-            this.c1Button2.Location = new System.Drawing.Point(41, 8);
+            this.c1Button2.Location = new System.Drawing.Point(53, 5);
             this.c1Button2.Name = "c1Button2";
-            this.c1Button2.Size = new System.Drawing.Size(22, 22);
+            this.c1Button2.Size = new System.Drawing.Size(32, 32);
             this.c1Button2.TabIndex = 0;
             this.c1Button2.UseVisualStyleBackColor = true;
             // 
             // btnAdd
             // 
             this.btnAdd.Image = ((System.Drawing.Image)(resources.GetObject("btnAdd.Image")));
-            this.btnAdd.Location = new System.Drawing.Point(13, 8);
+            this.btnAdd.Location = new System.Drawing.Point(15, 5);
             this.btnAdd.Name = "btnAdd";
-            this.btnAdd.Size = new System.Drawing.Size(22, 22);
+            this.btnAdd.Size = new System.Drawing.Size(32, 32);
             this.btnAdd.TabIndex = 0;
             this.btnAdd.UseVisualStyleBackColor = true;
             // 
@@ -1254,12 +1288,79 @@
             this.btnCustList.Padding = new System.Windows.Forms.Padding(0, 5, 0, 0);
             this.btnCustList.Text = "검색";
             // 
-            // tbConsignee
+            // label18
             // 
-            this.tbConsignee.Name = "tbConsignee";
-            this.tbConsignee.Padding = new System.Windows.Forms.Padding(3, 3, 0, 0);
-            this.tbConsignee.ReadOnly = true;
-            this.tbConsignee.Width = 115;
+            this.label18.AutoSize = true;
+            this.label18.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
+            this.label18.Location = new System.Drawing.Point(97, 10);
+            this.label18.Name = "label18";
+            this.label18.Size = new System.Drawing.Size(29, 12);
+            this.label18.TabIndex = 2;
+            this.label18.Text = "가로";
+            // 
+            // tbImageWidth
+            // 
+            this.tbImageWidth.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            // 
+            // 
+            // 
+            this.tbImageWidth.Calculator.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(241)))), ((int)(((byte)(241)))), ((int)(((byte)(242)))));
+            this.tbImageWidth.Calculator.VisualStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
+            this.tbImageWidth.Calculator.VisualStyleBaseStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
+            this.tbImageWidth.ImagePadding = new System.Windows.Forms.Padding(0);
+            this.tbImageWidth.Location = new System.Drawing.Point(99, 25);
+            this.tbImageWidth.Name = "tbImageWidth";
+            this.tbImageWidth.Size = new System.Drawing.Size(69, 19);
+            this.tbImageWidth.TabIndex = 4;
+            this.tbImageWidth.Tag = null;
+            this.tbImageWidth.VisibleButtons = C1.Win.C1Input.DropDownControlButtonFlags.None;
+            // 
+            // label19
+            // 
+            this.label19.AutoSize = true;
+            this.label19.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
+            this.label19.Location = new System.Drawing.Point(174, 22);
+            this.label19.Name = "label19";
+            this.label19.Size = new System.Drawing.Size(13, 12);
+            this.label19.TabIndex = 2;
+            this.label19.Text = "X";
+            // 
+            // label20
+            // 
+            this.label20.AutoSize = true;
+            this.label20.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
+            this.label20.Location = new System.Drawing.Point(191, 9);
+            this.label20.Name = "label20";
+            this.label20.Size = new System.Drawing.Size(29, 12);
+            this.label20.TabIndex = 2;
+            this.label20.Text = "가로";
+            // 
+            // tbImageHeight
+            // 
+            this.tbImageHeight.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            // 
+            // 
+            // 
+            this.tbImageHeight.Calculator.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(241)))), ((int)(((byte)(241)))), ((int)(((byte)(242)))));
+            this.tbImageHeight.Calculator.VisualStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
+            this.tbImageHeight.Calculator.VisualStyleBaseStyle = C1.Win.C1Input.VisualStyle.Office2010Black;
+            this.tbImageHeight.ImagePadding = new System.Windows.Forms.Padding(0);
+            this.tbImageHeight.Location = new System.Drawing.Point(193, 24);
+            this.tbImageHeight.Name = "tbImageHeight";
+            this.tbImageHeight.Size = new System.Drawing.Size(69, 19);
+            this.tbImageHeight.TabIndex = 4;
+            this.tbImageHeight.Tag = null;
+            this.tbImageHeight.VisibleButtons = C1.Win.C1Input.DropDownControlButtonFlags.None;
+            // 
+            // label21
+            // 
+            this.label21.AutoSize = true;
+            this.label21.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(63)))), ((int)(((byte)(95)))));
+            this.label21.Location = new System.Drawing.Point(268, 21);
+            this.label21.Name = "label21";
+            this.label21.Size = new System.Drawing.Size(17, 12);
+            this.label21.TabIndex = 2;
+            this.label21.Text = "☞";
             // 
             // UcOrderDesignPad
             // 
@@ -1279,6 +1380,7 @@
             this.panel9.ResumeLayout(false);
             this.panel11.ResumeLayout(false);
             this.panel12.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)(this.btnResize)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.btnFlip)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.btn90CCW)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.btn90CW)).EndInit();
@@ -1310,6 +1412,8 @@
             this.panel4.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.c1InputPanel4)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.c1InputPanel6)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.tbImageWidth)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.tbImageHeight)).EndInit();
             this.ResumeLayout(false);
 
         }
@@ -1416,5 +1520,12 @@
         private C1.Win.C1InputPanel.InputRadioButton rbEquipment1;
         private C1.Win.C1InputPanel.InputRadioButton rbEquipment2;
         private C1.Win.C1InputPanel.InputTextBox tbConsignee;
+        private C1.Win.C1Input.C1Button btnResize;
+        private C1.Win.C1Input.C1NumericEdit tbImageHeight;
+        private C1.Win.C1Input.C1NumericEdit tbImageWidth;
+        private System.Windows.Forms.Label label20;
+        private System.Windows.Forms.Label label18;
+        private System.Windows.Forms.Label label21;
+        private System.Windows.Forms.Label label19;
     }
 }

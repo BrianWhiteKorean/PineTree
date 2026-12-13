@@ -77,6 +77,7 @@ namespace PineTree.UserControls
         // 화면에 보여줄 UC 들을 생성하고 보여준다
         public void NavigateTo(AppScreen screen)
         {
+            if (screen == AppScreen.PriceManagement) screen = AppScreen.PriceList;
             if (_contentPanel.Controls.Count > 0 && _currentScreen == screen)
             {
                 return;
@@ -175,7 +176,13 @@ namespace PineTree.UserControls
                 case AppScreen.CustInfo:
                     return "고객정보";
                 case AppScreen.PriceItems:
-                    return "상품관리";
+                    return "상품관리 > 출력상품";
+                case AppScreen.PriceItemsAccessory:
+                    return "상품관리 > 부자재 및 악세사리";
+                case AppScreen.PriceList:
+                    return "단가관리 > 상품별 단가";
+                case AppScreen.PriceCustomer:
+                    return "단가관리 > 거래처별 적용 등급";
                 case AppScreen.Order:
                     return "주문관리";
                 case AppScreen.Print:

@@ -1,4 +1,5 @@
 ﻿using System.Windows.Forms;
+using System.Drawing;
 using PineTree.Classes;
 
 namespace PineTree.UserControlsOrder
@@ -20,10 +21,13 @@ namespace PineTree.UserControlsOrder
                 ? DefaultMargin() : draft.Parameters.DimensionMm;
             PostProcessDialogBinding.SourceNumber(tbLineWidth, margin, sourceScaleDivisor);
             PostProcessDialogBinding.UpdateSourceDefaultsOnTypeChange(cbType, sourceScaleDivisor, DefaultMargin, tbLineWidth);
+            c1ColorPicker1.Color = ColorTranslator.FromHtml(draft.Parameters.BandLineColor ?? "#000000");
             PostProcessDialogBinding.Bind(this, btnOK, btnCancel, () => {
                 var value = draft.Copy();
                 value.Parameters.TypeCode = PostProcessDialogBinding.Selected(cbType, codes);
                 value.Parameters.DimensionMm = PostProcessDialogBinding.Read(tbLineWidth) * sourceScaleDivisor;
+                var color = c1ColorPicker1.Color;
+                value.Parameters.BandLineColor = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
                 return value;
             }, value => Setting = value);
         }

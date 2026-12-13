@@ -41,7 +41,7 @@ class ScrollTests(unittest.TestCase):
     def test_zero_and_invalid(self):
         _,p,_=self.generate(ScrollTopMm=0,ScrollBottomMm=0)
         self.assertAlmostEqual(float(p.mediabox.height)/worker.MM,100,places=5)
-        for c in (dict(ScrollTopMm=-1),dict(ScrollBottomMm=float('nan')),dict(ScrollTopMm=15000)):
+        for c in (dict(ScrollTopMm=-1),dict(ScrollBottomMm=float('nan')),dict(ScrollTopMm=20000)):
             with self.assertRaises(ValueError):worker.generation_settings(self.settings(**c))
     def test_reference_cut_geometry_and_restored_source_limitation(self):
         reference=PdfReader(SAMPLES/'2.AL족자_상하여백_904X1514_1EA_별색.pdf').pages[0]

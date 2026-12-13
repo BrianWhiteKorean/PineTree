@@ -9,6 +9,10 @@ namespace PineTree.Classes
         Print,
         Process,
         Settlement,
-        Settings
+        Settings,
+        PriceManagement,
+        PriceList,
+        PriceCustomer,
+        PriceItemsAccessory
     }
 }

@@ -19,6 +19,10 @@ namespace PineTree.Dialogs
         private readonly ToolStripButton _previous = new ToolStripButton("이전");
         private readonly ToolStripButton _next = new ToolStripButton("다음");
         private readonly ToolStripButton _full = new ToolStripButton("전체 캔버스") { CheckOnClick = true };
+        private readonly ToolStripComboBox _saveScale = new ToolStripComboBox {
+            Name = "cbSaveScale", DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 65,
+            AccessibleName = "저장 비율", ToolTipText = "현재 출력 PDF를 기준으로 1:1은 그대로, 1/10은 가로·세로를 10분의 1로 저장합니다."
+        };
         private readonly ToolStripButton _save = new ToolStripButton("파일 저장") { Name = "btnSavePdf", ToolTipText = "현재 출력용 PDF의 전체 페이지를 하나의 파일로 저장합니다." };
         private readonly Label _status = new Label { Dock = DockStyle.Bottom, Height = 48, Padding = new Padding(8), AutoEllipsis = true };
         private readonly CancellationTokenSource _saveLifetime = new CancellationTokenSource();
@@ -45,6 +49,26 @@ namespace PineTree.Dialogs
         private readonly List<int> _pageLru = new List<int>();
         private readonly SemaphoreSlim _pageGate = new SemaphoreSlim(1, 1);
 
+        internal static async Task<OrderDocumentResult> GenerateOutputAsync(IWin32Window owner, string source,
+            string output, PdfGenerationSettings settings, CancellationToken token)
+        {
+            try
+            {
+                return await OrderDocumentService.GenerateAsync(source, output, settings, token);
+            }
+            catch (OversizeOutputException ex)
+            {
+                token.ThrowIfCancellationRequested();
+                if (MessageBox.Show(owner, ex.Message, "출력 크기 확인", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    throw new OperationCanceledException();
+
+                settings.AllowOversizeOutput = true;
+                try { return await OrderDocumentService.GenerateAsync(source, output, settings, token); }
+                finally { settings.AllowOversizeOutput = false; }
+            }
+        }
+
         public DialogDocumentPreview(string source) : this(source, false) { }
 
         public DialogDocumentPreview(string source, bool outputPreview)
@@ -62,7 +86,12 @@ namespace PineTree.Dialogs
             enlarge.ToolTipText = "확대 (Ctrl + 마우스 휠 위)";
             reduce.ToolTipText = "축소 (Ctrl + 마우스 휠 아래)";
             toolbar.Items.AddRange(new ToolStripItem[] { _previous, _pageLabel, _next, new ToolStripSeparator(), fit, enlarge, reduce, new ToolStripSeparator(), _full });
-            if (outputPreview) toolbar.Items.AddRange(new ToolStripItem[] { new ToolStripSeparator(), _save });
+            if (outputPreview)
+            {
+                _saveScale.Items.AddRange(new object[] { "1:1", "1/10" });
+                _saveScale.SelectedIndex = 0;
+                toolbar.Items.AddRange(new ToolStripItem[] { new ToolStripSeparator(), new ToolStripLabel("저장 비율"), _saveScale, _save });
+            }
             _save.Enabled = outputPreview && File.Exists(source);
             _viewport.Controls.Add(_picture);
             Controls.Add(_viewport);
@@ -359,13 +388,17 @@ namespace PineTree.Dialogs
         {
             if (!_outputPreview) throw new InvalidOperationException("출력용 PDF 미리보기에서 저장해주세요.");
             if (_saving) throw new InvalidOperationException("PDF를 저장하는 중입니다.");
+            bool reduce = _saveScale.SelectedIndex == 1;
             _saving = true;
             bool previousCursor = UseWaitCursor;
-            _save.Enabled = false; _save.Text = "저장 중…"; UseWaitCursor = true;
+            _saveScale.Enabled = _save.Enabled = false; _save.Text = "저장 중…"; UseWaitCursor = true;
             try
             {
                 var token = _saveLifetime.Token;
-                await Task.Run(() => CopyPdfFile(_source, destination, token), token);
+                if (reduce)
+                    await OrderDocumentService.SaveReducedPdfAsync(_source, destination, token);
+                else
+                    await Task.Run(() => CopyPdfFile(_source, destination, token), token);
                 _lastSavedPath = Path.GetFullPath(destination);
                 if (!IsDisposed) _status.Text = "파일을 저장했습니다." + Environment.NewLine + _lastSavedPath;
             }
@@ -374,7 +407,7 @@ namespace PineTree.Dialogs
                 _saving = false;
                 if (!IsDisposed)
                 {
-                    _save.Enabled = true; _save.Text = "파일 저장"; UseWaitCursor = previousCursor;
+                    _saveScale.Enabled = _save.Enabled = true; _save.Text = "파일 저장"; UseWaitCursor = previousCursor;
                     if (_closeAfterSaving) Close();
                 }
             }
@@ -447,6 +480,20 @@ namespace PineTree.Dialogs
                 var handler = ZoomRequested;
                 if (handler != null) handler(this, e);
             }
+        }
+
+        private void InitializeComponent()
+        {
+            System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(DialogDocumentPreview));
+            this.SuspendLayout();
+            // 
+            // DialogDocumentPreview
+            // 
+            this.ClientSize = new System.Drawing.Size(284, 261);
+            this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
+            this.Name = "DialogDocumentPreview";
+            this.ResumeLayout(false);
+
         }
     }
 }

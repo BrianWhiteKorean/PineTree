@@ -80,6 +80,18 @@
     <Compile Include="Dialogs\DialogAddressSearch.Designer.cs">
       <DependentUpon>DialogAddressSearch.cs</DependentUpon>
     </Compile>
+    <Compile Include="Dialogs\DialogPriceItem2.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Dialogs\DialogPriceItem2.Designer.cs">
+      <DependentUpon>DialogPriceItem2.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Dialogs\DialogResize.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Dialogs\DialogResize.Designer.cs">
+      <DependentUpon>DialogResize.cs</DependentUpon>
+    </Compile>
     <Compile Include="Dialogs\DialogConsignee.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -116,11 +128,29 @@
     <Compile Include="Dialogs\DialogWorkOrder.Designer.cs">
       <DependentUpon>DialogWorkOrder.cs</DependentUpon>
     </Compile>
+    <Compile Include="UserControlsOrder\Dlg끈고리_사방끈고리.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UserControlsOrder\Dlg끈고리_사방끈고리.Designer.cs">
+      <DependentUpon>Dlg끈고리_사방끈고리.cs</DependentUpon>
+    </Compile>
     <Compile Include="UserControlsOrder\Dlg타공_사방타공.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="UserControlsOrder\Dlg타공_사방타공.Designer.cs">
       <DependentUpon>Dlg타공_사방타공.cs</DependentUpon>
+    </Compile>
+    <Compile Include="UserControlsOrder\Dlg끈고리_커스텀_상단하단.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UserControlsOrder\Dlg끈고리_커스텀_상단하단.Designer.cs">
+      <DependentUpon>Dlg끈고리_커스텀_상단하단.cs</DependentUpon>
+    </Compile>
+    <Compile Include="UserControlsOrder\Dlg끈고리_커스텀_좌우.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UserControlsOrder\Dlg끈고리_커스텀_좌우.Designer.cs">
+      <DependentUpon>Dlg끈고리_커스텀_좌우.cs</DependentUpon>
     </Compile>
     <Compile Include="UserControlsOrder\Dlg타공_커스텀타공_좌우.cs">
       <SubType>Form</SubType>
@@ -133,6 +163,18 @@
     </Compile>
     <Compile Include="UserControlsOrder\Dlg타공_커스텀타공_상단하단.Designer.cs">
       <DependentUpon>Dlg타공_커스텀타공_상단하단.cs</DependentUpon>
+    </Compile>
+    <Compile Include="UserControlsOrder\Dlg후가공공통_끈고리미싱_Old.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UserControlsOrder\Dlg후가공공통_끈고리미싱_Old.Designer.cs">
+      <DependentUpon>Dlg후가공공통_끈고리미싱_Old.cs</DependentUpon>
+    </Compile>
+    <Compile Include="UserControlsOrder\Dlg후가공공통_끈고리미싱.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UserControlsOrder\Dlg후가공공통_끈고리미싱.Designer.cs">
+      <DependentUpon>Dlg후가공공통_끈고리미싱.cs</DependentUpon>
     </Compile>
     <Compile Include="UserControlsOrder\OrderSourcePreview.cs" />
     <Compile Include="UserControlsOrder\UcOrderSourcePreview.cs">
@@ -401,11 +443,11 @@
     <Compile Include="UserControlsOrder\Dlg현수막_사방시접미싱.Designer.cs">
       <DependentUpon>Dlg현수막_사방시접미싱.cs</DependentUpon>
     </Compile>
-    <Compile Include="UserControlsOrder\Dlg현수막_봉미싱.cs">
+    <Compile Include="UserControlsOrder\Dlg후가공공통_봉미싱.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="UserControlsOrder\Dlg현수막_봉미싱.Designer.cs">
-      <DependentUpon>Dlg현수막_봉미싱.cs</DependentUpon>
+    <Compile Include="UserControlsOrder\Dlg후가공공통_봉미싱.Designer.cs">
+      <DependentUpon>Dlg후가공공통_봉미싱.cs</DependentUpon>
     </Compile>
     <Compile Include="UserControlsOrder\Dlg후가공공통_타공마크.cs">
       <SubType>Form</SubType>
@@ -430,6 +472,24 @@
     </Compile>
     <Compile Include="UserControlsOrder\UcOrder가격정보.Designer.cs">
       <DependentUpon>UcOrder가격정보.cs</DependentUpon>
+    </Compile>
+    <Compile Include="UserControls\UcPriceCustomer.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="UserControls\UcPriceCustomer.Designer.cs">
+      <DependentUpon>UcPriceCustomer.cs</DependentUpon>
+    </Compile>
+    <Compile Include="UserControls\UcPriceItemsAccessory.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="UserControls\UcPriceItemsAccessory.Designer.cs">
+      <DependentUpon>UcPriceItemsAccessory.cs</DependentUpon>
+    </Compile>
+    <Compile Include="UserControls\UcPriceList.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="UserControls\UcPriceList.Designer.cs">
+      <DependentUpon>UcPriceList.cs</DependentUpon>
     </Compile>
     <Compile Include="UserControls\UcProcessRule.cs">
       <SubType>UserControl</SubType>
@@ -522,6 +582,12 @@
     <EmbeddedResource Include="Dialogs\DialogAddressSearch.resx">
       <DependentUpon>DialogAddressSearch.cs</DependentUpon>
     </EmbeddedResource>
+    <EmbeddedResource Include="Dialogs\DialogPriceItem2.resx">
+      <DependentUpon>DialogPriceItem2.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Dialogs\DialogResize.resx">
+      <DependentUpon>DialogResize.cs</DependentUpon>
+    </EmbeddedResource>
     <EmbeddedResource Include="Dialogs\DialogCommonCode.resx">
       <DependentUpon>DialogCommonCode.cs</DependentUpon>
     </EmbeddedResource>
@@ -533,6 +599,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Dialogs\DialogBase2.resx">
       <DependentUpon>DialogBase2.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Dialogs\DialogDocumentPreview.resx">
+      <DependentUpon>DialogDocumentPreview.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Dialogs\DialogFeeding.resx">
       <DependentUpon>DialogFeeding.cs</DependentUpon>
@@ -552,14 +621,29 @@
     <EmbeddedResource Include="Dialogs\DialogOrderOld.resx">
       <DependentUpon>DialogOrderOld.cs</DependentUpon>
     </EmbeddedResource>
+    <EmbeddedResource Include="UserControlsOrder\Dlg끈고리_사방끈고리.resx">
+      <DependentUpon>Dlg끈고리_사방끈고리.cs</DependentUpon>
+    </EmbeddedResource>
     <EmbeddedResource Include="UserControlsOrder\Dlg타공_사방타공.resx">
       <DependentUpon>Dlg타공_사방타공.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UserControlsOrder\Dlg끈고리_커스텀_상단하단.resx">
+      <DependentUpon>Dlg끈고리_커스텀_상단하단.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UserControlsOrder\Dlg끈고리_커스텀_좌우.resx">
+      <DependentUpon>Dlg끈고리_커스텀_좌우.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="UserControlsOrder\Dlg타공_커스텀타공_좌우.resx">
       <DependentUpon>Dlg타공_커스텀타공_좌우.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="UserControlsOrder\Dlg타공_커스텀타공_상단하단.resx">
       <DependentUpon>Dlg타공_커스텀타공_상단하단.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UserControlsOrder\Dlg후가공공통_끈고리미싱_Old.resx">
+      <DependentUpon>Dlg후가공공통_끈고리미싱_Old.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UserControlsOrder\Dlg후가공공통_끈고리미싱.resx">
+      <DependentUpon>Dlg후가공공통_끈고리미싱.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="UserControlsOrder\UcOrder라텍스_그룹A.resx">
       <DependentUpon>UcOrder라텍스_그룹A.cs</DependentUpon>
@@ -650,8 +734,8 @@
     <EmbeddedResource Include="UserControlsOrder\Dlg현수막_사방시접미싱.resx">
       <DependentUpon>Dlg현수막_사방시접미싱.cs</DependentUpon>
     </EmbeddedResource>
-    <EmbeddedResource Include="UserControlsOrder\Dlg현수막_봉미싱.resx">
-      <DependentUpon>Dlg현수막_봉미싱.cs</DependentUpon>
+    <EmbeddedResource Include="UserControlsOrder\Dlg후가공공통_봉미싱.resx">
+      <DependentUpon>Dlg후가공공통_봉미싱.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="UserControlsOrder\Dlg후가공공통_타공마크.resx">
       <DependentUpon>Dlg후가공공통_타공마크.cs</DependentUpon>
@@ -664,6 +748,15 @@
     </EmbeddedResource>
     <EmbeddedResource Include="UserControlsOrder\UcOrder가격정보.resx">
       <DependentUpon>UcOrder가격정보.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UserControls\UcPriceCustomer.resx">
+      <DependentUpon>UcPriceCustomer.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UserControls\UcPriceItemsAccessory.resx">
+      <DependentUpon>UcPriceItemsAccessory.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UserControls\UcPriceList.resx">
+      <DependentUpon>UcPriceList.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="UserControls\UcProcessRule.resx">
       <DependentUpon>UcProcessRule.cs</DependentUpon>
@@ -736,6 +829,12 @@
     <None Include="Resources\포장대기.png" />
     <None Include="Resources\포장완료.png" />
     <None Include="Resources\후가공.png" />
+    <None Include="Resources\MenubarIcon_2.png" />
+    <None Include="Resources\단가관리_Normal.png" />
+    <None Include="Resources\단가관리_Selected.png" />
+    <None Include="Resources\BackPriceList.png" />
+    <None Include="Resources\BackPriceCustomer.png" />
+    <None Include="Resources\BackItemsAccessary.png" />
     <Content Include="개발메모.txt" />
     <None Include="Resources\규칙삭제.png" />
     <None Include="Resources\규칙추가.png" />
@@ -796,4 +895,15 @@
     <Error Condition="!Exists('packages\Costura.Fody.6.2.0\build\Costura.Fody.targets')" Text="$([System.String]::Format('$(ErrorText)', 'packages\Costura.Fody.6.2.0\build\Costura.Fody.targets'))" />
   </Target>
   <Import Project="packages\Costura.Fody.6.2.0\build\Costura.Fody.targets" Condition="Exists('packages\Costura.Fody.6.2.0\build\Costura.Fody.targets')" />
+  <Target Name="SyncPineTreeToDebugLauncher" AfterTargets="Build"
+          Condition="'$(Configuration)' == 'Debug' and '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <LauncherDebugDir>$(MSBuildProjectDirectory)\..\PineTreeLauncher\bin\Debug\</LauncherDebugDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <PineTreeDebugFiles Include="$(TargetPath)" />
+      <PineTreeDebugFiles Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PineTreeDebugFiles)" DestinationFolder="$(LauncherDebugDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

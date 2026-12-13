@@ -1,4 +1,5 @@
 """Meaningful geometry/render checks for the direct order-file controls."""
+from contextlib import closing
 import importlib.util
 import json
 from pathlib import Path
@@ -39,6 +40,57 @@ class SettingsTests(unittest.TestCase):
     def settings(self, **changes):
         return dict(TargetWidthMm=100, TargetHeightMm=100, EdgeLeftMm=0, EdgeRightMm=0,
                     EdgeTopMm=0, EdgeBottomMm=0, MakeCutline=False, MakeHole=False, **changes)
+
+    def test_hidden_offset_cut_preserves_geometry_and_optional_image_border(self):
+        for scale in (1, 10):
+            for border in (False, True):
+                settings = self.settings()
+                settings.update(TargetHeightMm=50, MakeCutline=True, CutlineFromImage=True,
+                                ShowImageBorder=border, CutlineColorMode='BLACK', LineWidthMm=.6,
+                                CutInsetTopMm=5, CutInsetBottomMm=5, CutInsetLeftMm=5,
+                                CutInsetRightMm=5, OutputRipScale=scale)
+                _, visible, _ = self.generate(settings)
+                original = visible.pages[0]
+                _, hidden, _ = self.generate({**settings, 'DrawOffsetCutline': False})
+                page = hidden.pages[0]
+                self.assertEqual(list(original.mediabox), list(page.mediabox))
+                self.assertEqual(list(original.trimbox), list(page.trimbox))
+                ops = ContentStream(page.get_contents(), hidden).operations
+                strokes = [args for args, op in ops if op == b'S']
+                self.assertEqual(len(strokes), int(border))
+                rectangles = [args for args, op in ops if op == b're']
+                # The cut rectangle must be absent; only the artwork outline may remain.
+                self.assertFalse(any(abs(float(args[2])/worker.MM*scale-110)<.001
+                                     and abs(float(args[3])/worker.MM*scale-60)<.001
+                                     for args in rectangles))
+
+    def test_negative_ten_design_line_has_no_image_boundary_stroke(self):
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=1000*worker.MM, height=800*worker.MM)
+        stream = DecodedStreamObject()
+        stream.set_data(f'0.5 0.8 1 rg 0 0 {1000*worker.MM} {800*worker.MM} re f'.encode('ascii'))
+        page[NameObject('/Contents')] = writer._add_object(stream)
+        writer.write(self.source)
+        for scale in (1, 10):
+            settings = self.settings()
+            settings.update(TargetWidthMm=1000, TargetHeightMm=800, MakeCutline=True,
+                            CutlineFromImage=True, DrawOffsetCutline=True, ShowImageBorder=False,
+                            LineWidthMm=.6, CutInsetTopMm=-10, CutInsetBottomMm=-10,
+                            CutInsetLeftMm=-10, CutInsetRightMm=-10, OutputRipScale=scale)
+            _, reader, _ = self.generate(settings)
+            page = reader.pages[0]
+            self.assertAlmostEqual(float(page.mediabox.width)/worker.MM*scale, 1000, places=5)
+            self.assertAlmostEqual(float(page.mediabox.height)/worker.MM*scale, 800, places=5)
+            ops = ContentStream(page.get_contents(), reader).operations
+            strokes = []
+            for index, (args, op) in enumerate(ops):
+                if op == b'S':
+                    self.assertEqual(ops[index-1][1], b're')
+                    # RIP reduction is carried by an enclosing transformation matrix.
+                    strokes.append([float(v)/worker.MM for v in ops[index-1][0]])
+            self.assertEqual(len(strokes), 1)
+            for value, expected in zip(strokes[0], (10, 10, 980, 780)):
+                self.assertAlmostEqual(value, expected, places=4)
 
     def test_hole_colors_for_dot_and_cross(self):
         for kind in ('DOT', 'CROSS'):
@@ -166,6 +218,181 @@ class SettingsTests(unittest.TestCase):
                 width = float(ops[stroke_index-3][0][0])/worker.MM
                 factor = next(float(args[0]) for args, op in ops if op == b'cm') if rip_scale == 10 else 1
                 self.assertAlmostEqual(width*factor, .25/rip_scale, places=7)
+
+    def test_image_cutline_uses_visible_artwork_and_expands_only_short_sides(self):
+        for rip_scale in (1, 10):
+            with self.subTest(rip_scale=rip_scale):
+                settings = self.settings()
+                settings.update(MakeCutline=True, CutlineFromImage=True, CutlineColorMode='BLACK',
+                                OutputRipScale=rip_scale, LineWidthMm=.6, ExpandImage=True,
+                                EdgeLeftMm=5, EdgeRightMm=20, EdgeBottomMm=4, EdgeTopMm=4,
+                                CutInsetLeftMm=15, CutInsetRightMm=15, CutInsetBottomMm=35, CutInsetTopMm=-3)
+                result, reader, path = self.generate(settings)
+                page = reader.pages[0]
+                for box, expected in ((page.mediabox, (0, 0, 135.3, 114.3)),
+                                      (page.cropbox, (0, 0, 135.3, 114.3)),
+                                      (page.bleedbox, (0, 0, 135.3, 114.3)),
+                                      (page.trimbox, (.3, .3, 130.3, 82.3))):
+                    for actual, mm in zip(box, expected):
+                        self.assertAlmostEqual(float(actual)/worker.MM, mm/rip_scale, places=5)
+                self.assertAlmostEqual(result['OutputWidthMm'], 135.3/rip_scale, places=5)
+                self.assertAlmostEqual(result['OutputHeightMm'], 114.3/rip_scale, places=5)
+                ops = ContentStream(page.get_contents(), reader).operations
+                cut_index = max(i for i, (_, op) in enumerate(ops) if op == b'S')
+                self.assertEqual([op for _, op in ops[cut_index-2:cut_index]], [b'w', b're'])
+                stroke = float(ops[cut_index-2][0][0])/worker.MM
+                pdf_scale = float(next(args[0] for args, op in ops if op == b'cm'))
+                self.assertAlmostEqual(stroke*pdf_scale, .6/rip_scale, places=7)
+                with pdfium.PdfDocument(path) as doc:
+                    with closing(doc[0]) as rendered:
+                        with closing(rendered.render(scale=3*rip_scale)) as bitmap:
+                            with bitmap.to_pil().convert('RGB') as image:
+                                def pixel(x, y):
+                                    return image.getpixel((round(x*worker.MM*3), round((114.3-y)*worker.MM*3)))
+                                self.assertLess(max(pixel(.3, 50)), 50)
+                                self.assertEqual(pixel(8, 50), (255, 255, 255))
+                                self.assertEqual(pixel(20, 50), (255, 0, 0))
+
+    def test_image_border_checkbox_is_independent_of_zero_and_nonzero_offsets(self):
+        settings = self.settings()
+        settings.update(TargetHeightMm=50, MakeCutline=True, CutlineFromImage=True,
+                        CutlineBySide=True, LineWidthMm=.6)
+        for show_border in (False, True):
+            for top_offset in (0, 5):
+                with self.subTest(show_border=show_border, top_offset=top_offset):
+                    result, reader, _ = self.generate({**settings, 'ShowImageBorder': show_border,
+                                                       'CutInsetTopMm': top_offset})
+                    page = reader.pages[0]
+                    ops = ContentStream(page.get_contents(), reader).operations
+                    strokes = [op for _, op in ops if op == b'S']
+                    self.assertEqual(len(strokes), int(show_border) + int(top_offset != 0))
+                    self.assertEqual(worker.has_thru(page['/Resources']), bool(show_border or top_offset))
+                    self.assertAlmostEqual(result['OutputWidthMm'], 100.6 if show_border else 100, places=5)
+                    bottom_padding = .3 if show_border else 0
+                    top_padding = .3 if show_border or top_offset else 0
+                    expected_height = 50 + top_offset + bottom_padding + top_padding
+                    self.assertAlmostEqual(result['OutputHeightMm'], expected_height, places=5)
+                    self.assertAlmostEqual(float(page.trimbox.height)/worker.MM, 50 + top_offset, places=5)
+                    if top_offset:
+                        line = next((ops[i-2][0], ops[i-1][0]) for i, (_, op) in enumerate(ops)
+                                    if op == b'S' and ops[i-1][1] == b'l')
+                        for actual, mm in zip((*line[0], *line[1]), (0, 55, 100, 55)):
+                            self.assertAlmostEqual(float(actual)/worker.MM, mm, places=5)
+                    if show_border:
+                        outline = next(ops[i-1][0] for i, (_, op) in enumerate(ops) if op == b'S' and ops[i-1][1] == b're')
+                        for actual, mm in zip(outline, (0, 0, 100, 50)):
+                            self.assertAlmostEqual(float(actual)/worker.MM, mm, places=5)
+
+    def test_image_cut_sizes_validate_when_zero_sides_are_omitted(self):
+        settings = self.settings()
+        settings.update(TargetHeightMm=50, MakeCutline=True, CutlineFromImage=True, LineWidthMm=.6,
+                        EdgeLeftMm=2, EdgeRightMm=2, EdgeTopMm=2, EdgeBottomMm=2,
+                        CutInsetTopMm=-1, CutInsetBottomMm=-3)
+        result, reader, _ = self.generate(settings)
+        self.assertAlmostEqual(result['OutputWidthMm'], 104, places=5)
+        self.assertAlmostEqual(result['OutputHeightMm'], 54, places=5)
+        self.assertAlmostEqual(float(reader.pages[0].trimbox.height)/worker.MM, 46, places=5)
+        with self.assertRaisesRegex(ValueError, '0보다 커야'):
+            self.generate({**settings, 'CutInsetTopMm': -47})
+        with self.assertRaisesRegex(ValueError, '0보다 커야'):
+            self.generate({**settings, 'CutInsetLeftMm': -110, 'CutInsetRightMm': 30})
+        oversized_cut = {**settings, 'CutInsetLeftMm': 20000}
+        with self.assertRaises(worker.OversizeOutputError):
+            self.generate(oversized_cut)
+        result, _, _ = self.generate({**oversized_cut, 'AllowOversizeOutput': True, 'OutputRipScale': 10})
+        self.assertGreater(result['OutputWidthMm'] * 10, 20000)
+
+    def test_oversize_output_confirmation_uses_real_dimensions_before_rip_scaling(self):
+        settings = {**self.settings(), 'TargetHeightMm': 20000, 'OutputRipScale': 10}
+        result, _, _ = self.generate(settings)
+        self.assertAlmostEqual(result['OutputHeightMm'], 2000)
+        oversized = {**settings, 'EdgeBottomMm': 1}
+        with self.assertRaises(worker.OversizeOutputError):
+            self.generate(oversized)
+        result, _, _ = self.generate({**oversized, 'AllowOversizeOutput': True})
+        self.assertAlmostEqual(result['OutputHeightMm'], 2000.1)
+
+    def test_band_sew_expands_only_short_sides_from_visible_artwork(self):
+        for height, edges, expected_size, expected_origin in (
+            (100, (0, 0, 0, 0), (260, 160), (30, 30)),
+            (140, (10, 35, 4, 8), (265, 160), (30, 30)),
+            (140, (34, 36, 10, 12), (270, 162), (34, 30)),
+        ):
+            for rip_scale in (1, 10):
+                with self.subTest(height=height, edges=edges, rip_scale=rip_scale):
+                    left, right, bottom, top = edges
+                    s = self.settings()
+                    s.update(TargetWidthMm=200, TargetHeightMm=height, OutputRipScale=rip_scale,
+                             EdgeLeftMm=left, EdgeRightMm=right, EdgeBottomMm=bottom, EdgeTopMm=top,
+                             ExpandImage=True, BandSewPasses=[dict(MarginMm=30, LineColor="#00FF00")])
+                    result, reader, output = self.generate(s)
+                    page = reader.pages[0]
+                    for box in (page.mediabox, page.cropbox, page.bleedbox):
+                        self.assertAlmostEqual(float(box.width)/worker.MM*rip_scale, expected_size[0], places=4)
+                        self.assertAlmostEqual(float(box.height)/worker.MM*rip_scale, expected_size[1], places=4)
+                    self.assertAlmostEqual(result["OutputWidthMm"]*rip_scale, expected_size[0], places=4)
+                    self.assertAlmostEqual(result["OutputHeightMm"]*rip_scale, expected_size[1], places=4)
+
+                    operations = ContentStream(page.get_contents(), reader).operations
+                    color_index = next(i for i, (values, op) in enumerate(operations)
+                                       if op == b"K" and list(values) == [1, 0, 1, 0])
+                    rect, operator = operations[color_index+2]
+                    self.assertEqual(operator, b"re")
+                    for value, expected in zip(rect, (left-30, bottom+(height-100)/2-30, 260, 160)):
+                        self.assertAlmostEqual(float(value)/worker.MM, expected, places=4)
+                    # All artwork moves with the expanded origin while the trim box keeps its size.
+                    self.assertAlmostEqual(float(page.trimbox.left)/worker.MM*rip_scale, expected_origin[0], places=4)
+                    self.assertAlmostEqual(float(page.trimbox.bottom)/worker.MM*rip_scale+(height-100)/2,
+                                           expected_origin[1], places=4)
+
+    def test_pole_sew_draws_only_selected_edges_and_expands_the_page_as_needed(self):
+        black = [0, 0, 0, 1]
+        green = [1, 0, 1, 0]
+        for offsets, expected_size, expected_lines, expected_colors in (
+            (dict(LeftMm=25, RightMm=10), (255, 153), ((-20, 23, -20, 123), (215, 23, 215, 123)), [black, green]),
+            (dict(TopMm=35, BottomMm=30), (235, 165), ((5, -7, 205, -7), (5, 158, 205, 158)), [black]),
+            (dict(TopMm=30), (235, 153), ((5, 153, 205, 153),), [black]),
+            (dict(BottomMm=0), (235, 153), ((5, 23, 205, 23),), [green]),
+        ):
+            with self.subTest(offsets=offsets):
+                s = self.settings()
+                s.update(TargetWidthMm=200, TargetHeightMm=140, ExpandImage=True,
+                         EdgeLeftMm=5, EdgeRightMm=30, EdgeBottomMm=3, EdgeTopMm=10, OutputRipScale=10,
+                         PoleSewPasses=[dict(offsets, LineColor="#00FF00")])
+                result, reader, _ = self.generate(s)
+                self.assertAlmostEqual(result["OutputWidthMm"]*10, expected_size[0], places=5)
+                self.assertAlmostEqual(result["OutputHeightMm"]*10, expected_size[1], places=5)
+                ops = ContentStream(reader.pages[0].get_contents(), reader).operations
+                self.assertEqual([list(values) for values, op in ops if op == b"K"], expected_colors)
+                paths = [(values, op) for values, op in ops if op in (b"m", b"l")]
+                self.assertEqual([op for _, op in paths], [b"m", b"l"]*len(expected_lines))
+                for index, expected in enumerate(expected_lines):
+                    values = list(paths[2*index][0]) + list(paths[2*index+1][0])
+                    for value, coordinate in zip(values, expected):
+                        self.assertAlmostEqual(float(value)/worker.MM, coordinate, places=5)
+
+    def test_pole_sew_slit_and_design_line_colors_and_geometry(self):
+        for slit, design in ((False, True), (True, False), (True, True)):
+            with self.subTest(slit=slit, design=design):
+                s = self.settings()
+                s.update(ExpandImage=True, PoleSewPasses=[dict(LeftMm=10, RightMm=20, LineColor="#FF00FF",
+                         SlitColor="#00FF00" if slit else None, MakeDesignLine=design)])
+                result, reader, _ = self.generate(s)
+                self.assertAlmostEqual(result["OutputWidthMm"], 130, places=5)
+                self.assertAlmostEqual(result["OutputHeightMm"], 100, places=5)
+                ops = ContentStream(reader.pages[0].get_contents(), reader).operations
+                colors = [(i, list(values)) for i, (values, op) in enumerate(ops) if op == b"K"]
+                design_color = [0, 1, 0, 0]
+                self.assertEqual([color for _, color in colors],
+                                 ([design_color] if design else []) + [[1, 0, 1, 0] if slit else [0, 0, 0, 1]])
+                offset_index = colors[-1][0]
+                self.assertEqual([op for _, op in ops[offset_index+2:offset_index+7]],
+                                 [b"m", b"l", b"m", b"l", b"S"])
+                if design:
+                    rect, op = ops[colors[0][0]+2]
+                    self.assertEqual(op, b"re")
+                    for value, expected in zip(rect, (0, 25, 100, 50)):
+                        self.assertAlmostEqual(float(value)/worker.MM, expected, places=5)
 
     def test_image_expansion_adds_white_canvas_margins(self):
         writer = PdfWriter()
@@ -539,7 +766,7 @@ class SettingsTests(unittest.TestCase):
                 widths = [float(args[0])/worker.MM for args, op in ops if op == b'w']
                 self.assertEqual(len(widths), 9)
                 for halo, center in zip(widths[:8:2], widths[1:8:2]):
-                    self.assertAlmostEqual(halo*delivery_factor, 2/rip_scale, places=6)
+                    self.assertAlmostEqual(halo*delivery_factor, 2.4/rip_scale, places=6)
                     self.assertAlmostEqual(center*delivery_factor, 1.6/rip_scale, places=6)
                 self.assertAlmostEqual(widths[-1]*delivery_factor, .18/rip_scale, places=6)
 

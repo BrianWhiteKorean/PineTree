@@ -10,12 +10,25 @@ namespace PineTree.UserControls
     {
         private OrderPreviewSnapshot m_savedSourcePreview;
         private object[] m_initialDraftInputs;
+        private object[] m_initialOrderComboInputs;
 
         internal bool HasDraftChanges =>
             m_orderItems.Rows.Count > 0 ||
             !string.IsNullOrEmpty(m_sourceDocument.ReferencePath) ||
             m_sourceDocument.ServerFile != null ||
+            !m_initialOrderComboInputs.SequenceEqual(CaptureOrderComboInputs()) ||
             !m_initialDraftInputs.SequenceEqual(CaptureDraftInputs());
+
+        private void CaptureCleanDraft()
+        {
+            m_initialDraftInputs = CaptureDraftInputs();
+            m_initialOrderComboInputs = CaptureOrderComboInputs();
+        }
+
+        private object[] CaptureOrderComboInputs()
+        {
+            return new object[] { cbChannel.Text, cbDeliveryType.Text, GetDecimal(tbDeliveryFee.Value) };
+        }
 
         private object[] CaptureDraftInputs()
         {
@@ -28,9 +41,6 @@ namespace PineTree.UserControls
                 tbCustCode.Text,
                 GetDateValue(dtmOrder.Value),
                 GetDateValue(dtmDelivery.Value),
-                cbChannel.Text,
-                cbDeliveryType.Text,
-                GetDecimal(tbDeliveryFee.Value),
                 m_shippingDetails?.ConsigneeName ?? string.Empty,
                 m_shippingDetails?.ConsigneePhone ?? string.Empty,
                 m_shippingDetails?.ConsigneeZipCode ?? string.Empty,
@@ -48,6 +58,7 @@ namespace PineTree.UserControls
                 cbCategoryName.Text,
                 cbItem.Text,
                 GetDecimal(tbQty.Value),
+                m_selectedProductPrice == null ? (decimal?)null : GetDecimal(m_selectedProductPrice["CurrentUnitPrice"]),
                 editor?.CaptureEditorState().ToJson()
             };
         }

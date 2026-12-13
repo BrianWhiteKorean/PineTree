@@ -17,6 +17,10 @@ namespace PineTree.UserControls
         private DataRow m_selectedProductPrice;
         private string m_productPriceStatus = "제품을 선택해주세요";
         private ToolTip m_priceToolTip;
+        private IOrderItemEditor m_pricingImageEditor;
+        private decimal m_pricingImageWidth, m_pricingImageHeight;
+        private int m_pricingImageRevision, m_pricingImagePage;
+        private bool m_pricingImageSynchronized;
 
         private void InitializeOrderPricing()
         {
@@ -27,15 +31,23 @@ namespace PineTree.UserControls
             m_updatingPricing = true;
             try
             {
-                foreach (var input in new[] { tbArea, tbUnitPrice, tbAmount, tbWorkSum, tbAccessory, tbTotalAmount })
+                foreach (var input in new[] { tbArea, tbAmount, tbWorkSum, tbAccessory, tbTotalAmount })
                     input.ReadOnly = true;
-                foreach (var input in new[] { tbArea, tbUnitPrice, tbAmount, tbWorkSum, tbAccessory, tbTotalAmount, tbQty })
+                tbUnitPrice.ReadOnly = false;
+                tbImageWidth.ReadOnly = tbImageHeight.ReadOnly = false;
+                foreach (var input in new[] { tbArea, tbUnitPrice, tbAmount, tbWorkSum, tbAccessory, tbTotalAmount, tbQty, tbImageWidth, tbImageHeight })
                 {
                     input.Culture = 1042;
                     input.UserCultureOverride = false;
                 }
                 tbArea.FormatType = C1.Win.C1Input.FormatTypeEnum.CustomFormat;
                 tbArea.CustomFormat = "#,##0.00";
+                foreach (var input in new[] { tbImageWidth, tbImageHeight })
+                {
+                    input.FormatType = C1.Win.C1Input.FormatTypeEnum.CustomFormat;
+                    input.CustomFormat = "#,##0.###";
+                    input.ValueChanged += FooterImageSizeChanged;
+                }
                 foreach (var input in new[] { tbUnitPrice, tbAmount, tbWorkSum, tbAccessory, tbTotalAmount, tbQty })
                 {
                     input.FormatType = C1.Win.C1Input.FormatTypeEnum.CustomFormat;
@@ -43,6 +55,7 @@ namespace PineTree.UserControls
                 }
                 tbQty.Value = 1m;
                 tbQty.ValueChanged += FooterQuantityChanged;
+                tbUnitPrice.ValueChanged += FooterUnitPriceChanged;
                 m_priceToolTip = new ToolTip();
                 Disposed += delegate { ++m_productPriceRequestVersion; m_priceToolTip.Dispose(); };
             }
@@ -53,6 +66,7 @@ namespace PineTree.UserControls
         private void ResetOrderPricing()
         {
             InvalidateSelectedProductPrice();
+            m_pricingImageSynchronized = false;
             m_updatingPricing = true;
             try { tbQty.Value = 1m; }
             finally { m_updatingPricing = false; }
@@ -135,6 +149,33 @@ namespace PineTree.UserControls
             UpdateOrderPriceSummary(false);
         }
 
+        private void FooterUnitPriceChanged(object sender, EventArgs e)
+        {
+            if (m_updatingPricing || !m_pricingInitialized) return;
+            bool missing = tbUnitPrice.Value == null || tbUnitPrice.Value == DBNull.Value;
+            decimal price = missing ? 0m : Math.Max(0m, Math.Round(GetDecimal(tbUnitPrice.Value), 0, MidpointRounding.AwayFromZero));
+            // Invalidate an in-flight catalog lookup so it cannot overwrite the entered price.
+            ++m_productPriceRequestVersion;
+            if (missing)
+            {
+                m_selectedProductPrice = null;
+                m_productPriceStatus = "단가를 입력해주세요.";
+            }
+            else
+            {
+                if (m_selectedProductPrice == null)
+                {
+                    var prices = new DataTable();
+                    prices.Columns.Add("CurrentUnitPrice", typeof(decimal));
+                    prices.Columns.Add("CustCode");
+                    m_selectedProductPrice = prices.Rows.Add(price, m_sSelectedCustCode);
+                }
+                else m_selectedProductPrice["CurrentUnitPrice"] = price;
+                m_productPriceStatus = "사용자 입력 단가 적용 · 단가표는 변경하지 않습니다.";
+            }
+            UpdateOrderPriceSummary(false);
+        }
+
         private void FooterQuantityChanged(object sender, EventArgs e)
         {
             if (m_updatingPricing) return;
@@ -150,20 +191,59 @@ namespace PineTree.UserControls
             UpdateOrderPriceSummary(false);
         }
 
+        private void FooterImageSizeChanged(object sender, EventArgs e)
+        {
+            if (m_updatingPricing || !m_pricingInitialized) return;
+            m_updatingPricing = true;
+            try
+            {
+                var input = (C1.Win.C1Input.C1NumericEdit)sender;
+                input.Value = Math.Max(0m, GetDecimal(input.Value));
+            }
+            finally { m_updatingPricing = false; }
+            UpdateOrderPriceSummary(false);
+        }
+
+        // Refresh from the artwork only when its identity or dimensions change.
+        // Quantity, price and accessory updates must retain manually entered sizes.
+        private void SynchronizePricingImageSize(IOrderItemEditor editor)
+        {
+            decimal width = editor == null ? 0m : editor.WidthMm;
+            decimal height = editor == null ? 0m : editor.HeightMm;
+            if (editor == null && m_sourceDocument != null && m_sourceDocument.CurrentPage != null)
+            {
+                width = Math.Round((decimal)m_sourceDocument.CurrentPage.SourceWidthMm, 0, MidpointRounding.AwayFromZero);
+                height = Math.Round((decimal)m_sourceDocument.CurrentPage.SourceHeightMm, 0, MidpointRounding.AwayFromZero);
+            }
+            int revision = m_sourceDocument == null ? 0 : m_sourceDocument.Revision;
+            int page = m_sourceDocument == null ? 0 : m_sourceDocument.WorkingPage;
+            if (m_pricingImageSynchronized && ReferenceEquals(editor, m_pricingImageEditor)
+                && width == m_pricingImageWidth && height == m_pricingImageHeight
+                && revision == m_pricingImageRevision && page == m_pricingImagePage) return;
+            m_pricingImageSynchronized = true;
+            m_pricingImageEditor = editor;
+            m_pricingImageWidth = width; m_pricingImageHeight = height;
+            m_pricingImageRevision = revision; m_pricingImagePage = page;
+            tbImageWidth.Value = width;
+            tbImageHeight.Value = height;
+        }
+
         private void UpdateOrderPriceSummary(bool useEditorQuantity)
         {
             if (!m_pricingInitialized || m_updatingPricing || IsDisposed || Disposing) return;
             m_updatingPricing = true;
             try
             {
+                tbUnitPrice.Enabled = true;
                 var editor = m_orderEditor as IOrderItemEditor;
-                decimal area = editor == null ? 0m : editor.WidthMm * editor.HeightMm / 1000000m;
+                SynchronizePricingImageSize(editor);
+                decimal area = GetDecimal(tbImageWidth.Value) * GetDecimal(tbImageHeight.Value) / 1000000m;
                 decimal quantity = Math.Max(0m, Math.Round(useEditorQuantity && editor != null ? editor.Quantity : GetDecimal(tbQty.Value), 0, MidpointRounding.AwayFromZero));
                 tbQty.Value = quantity;
                 UpdateAutomaticSpecification();
-                // Keep the material editor's actual area unchanged; the footer shows billable area per item.
+                // Keep the material editor's per-item area; show total billable area in the footer.
                 decimal billableArea = area > 0m ? Math.Max(MinimumBillableArea, area) : 0m;
-                tbArea.Value = billableArea;
+                tbArea.Value = billableArea * quantity;
                 tbWorkSum.Value = 0m;
                 decimal accessoryTotal = 0m;
                 if (m_orderItems != null)
@@ -184,9 +264,9 @@ namespace PineTree.UserControls
                 }
                 if (m_priceToolTip != null)
                 {
-                    m_priceToolTip.SetToolTip(tbArea, string.Format("실제 면적 {0:0.######}㎡ / 1개당 최소 청구 면적 {1:0.00}㎡", area, MinimumBillableArea));
+                    m_priceToolTip.SetToolTip(tbArea, string.Format("총 청구 회배: {0:0.00}㎡ × {1:0}개 / 1개당 실제 면적 {2:0.######}㎡ / 1개당 최소 청구 면적 {3:0.00}㎡", billableArea, quantity, area, MinimumBillableArea));
                     foreach (var input in new[] { tbUnitPrice, tbAmount, tbTotalAmount })
-                        m_priceToolTip.SetToolTip(input, m_productPriceStatus + " / 1개당 최소 1.00㎡, 선택 제품의 단가 적용");
+                        m_priceToolTip.SetToolTip(input, m_productPriceStatus + " / 금액은 1개당 금액이며 최종금액에 수량을 한 번 적용합니다. / 1개당 최소 1.00㎡, 선택 제품의 단가 적용");
                 }
             }
             finally { m_updatingPricing = false; }

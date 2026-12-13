@@ -32,6 +32,7 @@ namespace PineTree.UserControlsOrder
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(Dlg현수막_밴드미싱));
             this.c1SplitContainer1 = new C1.Win.C1SplitContainer.C1SplitContainer();
             this.c1SplitterPanel1 = new C1.Win.C1SplitContainer.C1SplitterPanel();
+            this.c1ColorPicker1 = new C1.Win.C1Input.C1ColorPicker();
             this.btnCancel = new C1.Win.C1Input.C1Button();
             this.btnOK = new C1.Win.C1Input.C1Button();
             this.c1InputPanel1 = new C1.Win.C1InputPanel.C1InputPanel();
@@ -42,9 +43,11 @@ namespace PineTree.UserControlsOrder
             this.inputOption2 = new C1.Win.C1InputPanel.InputOption();
             this.inputLabel2 = new C1.Win.C1InputPanel.InputLabel();
             this.tbLineWidth = new C1.Win.C1InputPanel.InputNumericBox();
+            this.inputLabel3 = new C1.Win.C1InputPanel.InputLabel();
             ((System.ComponentModel.ISupportInitialize)(this.c1SplitContainer1)).BeginInit();
             this.c1SplitContainer1.SuspendLayout();
             this.c1SplitterPanel1.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.c1ColorPicker1)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.btnCancel)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.btnOK)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.c1InputPanel1)).BeginInit();
@@ -70,6 +73,7 @@ namespace PineTree.UserControlsOrder
             // 
             // c1SplitterPanel1
             // 
+            this.c1SplitterPanel1.Controls.Add(this.c1ColorPicker1);
             this.c1SplitterPanel1.Controls.Add(this.btnCancel);
             this.c1SplitterPanel1.Controls.Add(this.btnOK);
             this.c1SplitterPanel1.Controls.Add(this.c1InputPanel1);
@@ -79,13 +83,24 @@ namespace PineTree.UserControlsOrder
             this.c1SplitterPanel1.Size = new System.Drawing.Size(329, 235);
             this.c1SplitterPanel1.TabIndex = 0;
             // 
+            // c1ColorPicker1
+            // 
+            this.c1ColorPicker1.AllowEmpty = false;
+            this.c1ColorPicker1.Color = System.Drawing.Color.Black;
+            this.c1ColorPicker1.ImagePadding = new System.Windows.Forms.Padding(0);
+            this.c1ColorPicker1.Location = new System.Drawing.Point(94, 115);
+            this.c1ColorPicker1.Name = "c1ColorPicker1";
+            this.c1ColorPicker1.Size = new System.Drawing.Size(132, 19);
+            this.c1ColorPicker1.TabIndex = 1;
+            this.c1ColorPicker1.Tag = null;
+            // 
             // btnCancel
             // 
             this.btnCancel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
             this.btnCancel.Location = new System.Drawing.Point(224, 186);
             this.btnCancel.Name = "btnCancel";
             this.btnCancel.Size = new System.Drawing.Size(75, 23);
-            this.btnCancel.TabIndex = 1;
+            this.btnCancel.TabIndex = 3;
             this.btnCancel.Text = "취소";
             this.btnCancel.UseVisualStyleBackColor = true;
             // 
@@ -95,7 +110,7 @@ namespace PineTree.UserControlsOrder
             this.btnOK.Location = new System.Drawing.Point(143, 186);
             this.btnOK.Name = "btnOK";
             this.btnOK.Size = new System.Drawing.Size(75, 23);
-            this.btnOK.TabIndex = 1;
+            this.btnOK.TabIndex = 2;
             this.btnOK.Text = "확인";
             this.btnOK.UseVisualStyleBackColor = true;
             // 
@@ -109,9 +124,10 @@ namespace PineTree.UserControlsOrder
             this.c1InputPanel1.Items.Add(this.cbType);
             this.c1InputPanel1.Items.Add(this.inputLabel2);
             this.c1InputPanel1.Items.Add(this.tbLineWidth);
+            this.c1InputPanel1.Items.Add(this.inputLabel3);
             this.c1InputPanel1.Location = new System.Drawing.Point(0, 0);
             this.c1InputPanel1.Name = "c1InputPanel1";
-            this.c1InputPanel1.Size = new System.Drawing.Size(329, 150);
+            this.c1InputPanel1.Size = new System.Drawing.Size(329, 161);
             this.c1InputPanel1.TabIndex = 0;
             // 
             // inputGroupHeader1
@@ -125,7 +141,7 @@ namespace PineTree.UserControlsOrder
             this.inputLabel1.Name = "inputLabel1";
             this.inputLabel1.Padding = new System.Windows.Forms.Padding(0, 20, 0, 0);
             this.inputLabel1.Text = "미싱종류";
-            this.inputLabel1.Width = 60;
+            this.inputLabel1.Width = 80;
             // 
             // cbType
             // 
@@ -151,12 +167,30 @@ namespace PineTree.UserControlsOrder
             this.inputLabel2.Name = "inputLabel2";
             this.inputLabel2.Padding = new System.Windows.Forms.Padding(0, 5, 0, 0);
             this.inputLabel2.Text = "사방선";
-            this.inputLabel2.Width = 60;
+            this.inputLabel2.Width = 80;
             // 
             // tbLineWidth
             // 
+            this.tbLineWidth.Maximum = new decimal(new int[] {
+            9999,
+            0,
+            0,
+            0});
+            this.tbLineWidth.Minimum = new decimal(new int[] {
+            9999,
+            0,
+            0,
+            -2147483648});
             this.tbLineWidth.Name = "tbLineWidth";
             this.tbLineWidth.Padding = new System.Windows.Forms.Padding(0, 5, 0, 0);
+            // 
+            // inputLabel3
+            // 
+            this.inputLabel3.HorizontalAlign = C1.Win.C1InputPanel.InputContentAlignment.Far;
+            this.inputLabel3.Name = "inputLabel3";
+            this.inputLabel3.Padding = new System.Windows.Forms.Padding(0, 15, 0, 0);
+            this.inputLabel3.Text = "사방선 색상";
+            this.inputLabel3.Width = 80;
             // 
             // Dlg현수막_밴드미싱
             // 
@@ -173,6 +207,7 @@ namespace PineTree.UserControlsOrder
             ((System.ComponentModel.ISupportInitialize)(this.c1SplitContainer1)).EndInit();
             this.c1SplitContainer1.ResumeLayout(false);
             this.c1SplitterPanel1.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)(this.c1ColorPicker1)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.btnCancel)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.btnOK)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.c1InputPanel1)).EndInit();
@@ -194,5 +229,7 @@ namespace PineTree.UserControlsOrder
         private C1.Win.C1InputPanel.InputComboBox cbType;
         private C1.Win.C1InputPanel.InputOption inputOption1;
         private C1.Win.C1InputPanel.InputOption inputOption2;
+        private C1.Win.C1Input.C1ColorPicker c1ColorPicker1;
+        private C1.Win.C1InputPanel.InputLabel inputLabel3;
     }
 }

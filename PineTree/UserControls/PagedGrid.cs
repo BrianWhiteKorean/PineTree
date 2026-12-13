@@ -241,11 +241,17 @@ namespace PineTree.UserControls
                     }
 
                     cell.Checked = !cell.Checked;
-                    SelectedRowIndex = cellClick.RowIndex;
                     Invalidate();
                 }
-                OnCellClicked(cellClick);
             }
+
+            if (e.Button == MouseButtons.Left)
+            {
+                int rowIndex = GetRowIndex(e.Location);
+                if (rowIndex >= 0) SelectedRowIndex = rowIndex;
+            }
+
+            if (cellClick != null) OnCellClicked(cellClick);
         }
 
         protected override bool IsInputKey(Keys keyData)
@@ -255,7 +261,8 @@ namespace PineTree.UserControls
                 return true;
             }
 
-            if (_selectedRowIndex >= 0 && (keyData == Keys.Up || keyData == Keys.Down || keyData == Keys.Enter || keyData == Keys.Space))
+            if ((_rows.Count > 0 && (keyData == Keys.Up || keyData == Keys.Down)) ||
+                (_selectedRowIndex >= 0 && (keyData == Keys.Enter || keyData == Keys.Space)))
             {
                 return true;
             }
@@ -313,12 +320,16 @@ namespace PineTree.UserControls
                 e.SuppressKeyPress = true;
             }
 
-            if (_selectedRowIndex >= 0 && e.Modifiers == Keys.None &&
+            if (_rows.Count > 0 && e.Modifiers == Keys.None &&
                 (e.KeyCode == Keys.Up || e.KeyCode == Keys.Down))
             {
                 int lastRowIndex = Math.Min(_pageSize, _rows.Count) - 1;
                 int direction = e.KeyCode == Keys.Up ? -1 : 1;
-                if (direction > 0 && _selectedRowIndex == lastRowIndex && _pageIndex < GetTotalPages())
+                if (_selectedRowIndex < 0)
+                {
+                    SelectedRowIndex = direction > 0 ? 0 : lastRowIndex;
+                }
+                else if (direction > 0 && _selectedRowIndex == lastRowIndex && _pageIndex < GetTotalPages())
                 {
                     PageIndex = _pageIndex + 1;
                     OnPageChanged(EventArgs.Empty);
@@ -644,14 +655,21 @@ namespace PineTree.UserControls
             return Math.Max(column.MinimumFillWidth, available / elasticCount);
         }
 
+        private int GetRowIndex(Point location)
+        {
+            if (location.Y < HeaderHeight || location.Y >= Height - FooterHeight)
+            {
+                return -1;
+            }
+
+            int rowIndex = (location.Y - HeaderHeight) / RowHeight;
+            return rowIndex < Math.Min(_pageSize, _rows.Count) ? rowIndex : -1;
+        }
+
         private PagedGridCellClickEventArgs GetCellClick(Point location)
         {
-            int visibleRows = Math.Min(_pageSize, _rows.Count);
-            int rowIndex = (location.Y - HeaderHeight) / RowHeight;
-            if (location.Y < HeaderHeight || rowIndex < 0 || rowIndex >= visibleRows)
-            {
-                return null;
-            }
+            int rowIndex = GetRowIndex(location);
+            if (rowIndex < 0) return null;
 
             int x = HorizontalPadding;
             foreach (PagedGridColumn column in _columns)
@@ -693,7 +711,7 @@ namespace PineTree.UserControls
 
         private static void DrawText(Graphics graphics, string text, Rectangle bounds, Color color, float size, FontStyle style, ContentAlignment alignment)
         {
-            TextFormatFlags flags = TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+            TextFormatFlags flags = TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
 
             if (alignment == ContentAlignment.MiddleCenter)
             {

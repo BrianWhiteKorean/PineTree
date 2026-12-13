@@ -44,6 +44,66 @@ class PdfWorkerTests(unittest.TestCase):
         self.assertAlmostEqual(info["DesignHeightMm"], 180, places=2)
         self.assertGreater(info["PageWidthMm"], 5000)
 
+    def resize_source(self, source, output, sx, sy):
+        return worker.execute({"Operation": "resize", "SourcePath": str(source), "OutputPath": str(output),
+                               "Settings": {"ScaleX": sx, "ScaleY": sy}})
+
+    def test_resize_vectors_preserves_design_bounds_and_artwork(self):
+        for source in (AI, self.eps):
+            with self.subTest(source=source.suffix):
+                output = self.temp / (source.suffix[1:] + "-resized.pdf")
+                before = worker.execute({"Operation": "inspect", "SourcePath": str(source)})
+                self.resize_source(source, output, 0.5, 0.75)
+                after = worker.execute({"Operation": "inspect", "SourcePath": str(output)})
+                self.assertAlmostEqual(after["SourceWidthMm"], before["SourceWidthMm"] * 0.5, places=5)
+                self.assertAlmostEqual(after["SourceHeightMm"], before["SourceHeightMm"] * 0.75, places=5)
+                self.assertEqual(after["HasCutline"], before["HasCutline"])
+                with PdfReader(output) as reader:
+                    page = reader.pages[0]
+                    self.assertGreater(len(page.get_contents().get_data()), 0)
+                    if "/PieceInfo" in page:
+                        self.assertNotIn("/Illustrator", page["/PieceInfo"])
+                    self.assertNotIn("/Thumb", page)
+
+    def test_resize_pdf_scales_all_pages_in_display_orientation(self):
+        source = self.temp / "resize-pages.pdf"
+        output = self.temp / "resized-pages.pdf"
+        writer = PdfWriter()
+        writer.add_blank_page(width=200, height=100)
+        page = writer.add_blank_page(width=120, height=80)
+        page.rotate(90)
+        page[NameObject("/UserUnit")] = FloatObject(2)
+        writer.write(source)
+        self.resize_source(source, output, 0.5, 0.75)
+        with PdfReader(output) as reader:
+            self.assertEqual(len(reader.pages), 2)
+            for page, size in zip(reader.pages, ((100, 75), (80, 180))):
+                self.assertAlmostEqual(float(page.cropbox.width) * page.user_unit, size[0])
+                self.assertAlmostEqual(float(page.cropbox.height) * page.user_unit, size[1])
+        with self.assertRaisesRegex(ValueError, "덮어쓸"):
+            self.resize_source(source, source, 0.5, 0.75)
+
+    def test_resize_raster_uses_source_pixels_and_preserves_orientation_and_alpha(self):
+        source = self.temp / "resize-transparent.png"
+        output = self.temp / "resized-transparent.png"
+        Image.new("RGBA", (120, 80), (80, 120, 160, 96)).save(source, dpi=(300, 150))
+        self.resize_source(source, output, 0.5, 0.75)
+        with Image.open(output) as image:
+            self.assertEqual(image.size, (60, 60))
+            self.assertEqual(image.getpixel((30, 30))[3], 96)
+            self.assertAlmostEqual(image.info["dpi"][0], 300, places=1)
+        source = self.temp / "resize-oriented.jpg"
+        output = self.temp / "resized-oriented.jpg"
+        image = Image.new("RGB", (80, 120), "red")
+        exif = image.getexif()
+        exif[274] = 6
+        image.save(source, dpi=(300, 150), exif=exif)
+        self.resize_source(source, output, 0.5, 0.75)
+        with Image.open(output) as image:
+            self.assertEqual(image.size, (60, 60))
+            self.assertEqual(image.info["dpi"], (150, 300))
+            self.assertEqual(image.getexif().get(274, 1), 1)
+
     def test_single_ai_preserves_artwork_outside_internal_clip(self):
         source = self.temp / "full-artboard.ai"
         writer = PdfWriter()

@@ -42,6 +42,11 @@ internal static class BannerZoomRegression
                     pageType.GetField("SourceHeightMm").SetValue(page, 119.7539405639d);
                     Mode(editor, "inputOption6"); Call(editor, "ApplySourceMeasurements", page);
                     Check(Value(editor, "tbTargetWidth") == 180 && Value(editor, "tbTargetHeight") == 120, "original dimensions round before enlargement");
+                    var originalSettings = Call(editor, "ReadPdfGenerationSettings");
+                    Check(Math.Abs((double)Get(originalSettings, "TargetWidthMm") - 179.7543888889d) < 1e-9
+                        && Math.Abs((double)Get(originalSettings, "TargetHeightMm") - 119.7539405639d) < 1e-9
+                        && !(bool)Get(originalSettings, "RoundSourceDimensionsBeforeScale"),
+                        "1:1 output uses the measured source dimensions while the order fields remain rounded");
                     Mode(editor, "inputOption7");
                     Check(Value(editor, "tbTargetWidth") == 180 && Value(editor, "tbTargetHeight") == 120, "changing source scale preserves the rounded dimensions");
                     var roundedSettings = Call(editor, "ReadPdfGenerationSettings");

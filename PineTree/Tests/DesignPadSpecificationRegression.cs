@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.IO;
 using System.Reflection;
@@ -13,10 +13,11 @@ class DesignPadSpecificationRegression {
  static void Select(object pad,string name,string value){var table=new DataTable();string column=name=="cbItem"?"PriceItemName":"CategoryName";table.Columns.Add(column);table.Rows.Add(value);Call(pad,"BindProductCombo",Field(pad,name),table,column);Put(pad,"m_loadingProductSelection",true);try{Call(pad,"SelectComboText",Field(pad,name),value);}finally{Put(pad,"m_loadingProductSelection",false);}}
  static async Task<string> Verify(string type,string folder){using(var pad=Bare(type)){
   Spec(pad,"");Select(pad,"cbCategoryName","현수막");Select(pad,"cbItem","현수막 기본");Call(pad,"UpdateSelectedOrderEditor");var editor=Field(pad,"m_orderEditor");var source=Field(pad,"m_sourceDocument");await(Task)Call(source,"LoadAsync",Path.Combine(folder,"source.pdf"));Spec(pad,"180*120_1장");
-  Set(Field(pad,"tbQty"),"Value",2m);Spec(pad,"180*120_2장");Set(Field(editor,"cbZoomType"),"SelectedOption",Field(editor,"inputOption7"));Spec(pad,"1800*1200_2장");Call(editor,"RotateSource",90);Spec(pad,"1200*1800_2장");Call(editor,"FlipSourceHorizontally");Spec(pad,"1200*1800_2장");
+  Set(Field(pad,"tbQty"),"Value",2m);Spec(pad,"180*120_2장");Set(Field(editor,"cbZoomType"),"SelectedOption",Field(editor,"inputOption7"));Spec(pad,"180*120_2장");Set(Field(editor,"tbTargetWidth"),"Value",1800m);Set(Field(editor,"tbTargetHeight"),"Value",1200m);Spec(pad,"1800*1200_2장");Call(editor,"RotateSource",90);Spec(pad,"1200*1800_2장");Call(editor,"FlipSourceHorizontally");Spec(pad,"1200*1800_2장");
   Set(Field(pad,"tbOrderName"),"Text","행사용 배너");
+  Set(Field(pad,"tbUnitPrice"),"Value",7500m);
   var save=Call(pad,"CreateOrderSaveData");Check((string)Get(save,"OrderTitle")=="행사용 배너","Order title comes from the entered name");Check((string)Get(save,"SpecText")=="1200*1800_2장","Save data includes automatic spec");string json=(string)Get(save,"DesignPadStateJson");
-  using(var restored=Bare(type)){Set(Field(restored,"tbOrderName"),"Text","저장된 주문명");Call(restored,"ApplyDesignPadState",json);Spec(restored,"1200*1800_2장");Set(Field(restored,"tbQty"),"Value",3m);Spec(restored,"1200*1800_3장");Check((string)Get(Call(restored,"CreateOrderSaveData"),"OrderTitle")=="저장된 주문명","Restoring the product keeps the stored order title");}
+  using(var restored=Bare(type)){Set(Field(restored,"tbOrderName"),"Text","저장된 주문명");Call(restored,"ApplyDesignPadState",json);Spec(restored,"1200*1800_2장");Check(Convert.ToDecimal(Get(Field(restored,"tbUnitPrice"),"Value"))==7500m,"Saved manual unit price restored");Set(Field(restored,"tbQty"),"Value",3m);Spec(restored,"1200*1800_3장");Check(Convert.ToDecimal(Get(Field(restored,"tbTotalAmount"),"Value"))==48600m,"Restored manual price retained during quantity changes");Check((string)Get(Call(restored,"CreateOrderSaveData"),"OrderTitle")=="저장된 주문명","Restoring the product keeps the stored order title");}
   return json;
  }}
  static void Lists(string json){var rows=new DataTable();foreach(string n in new[]{"OrderId","OrderItemId"})rows.Columns.Add(n,typeof(long));foreach(string n in new[]{"OrderTitle","ItemName","CustomName","SpecText","BillingBasis","EditorStateJson","UnitName","DesignPadStateJson"})rows.Columns.Add(n);foreach(string n in new[]{"WidthMm","HeightMm","Qty","AreaQty"})rows.Columns.Add(n,typeof(decimal));

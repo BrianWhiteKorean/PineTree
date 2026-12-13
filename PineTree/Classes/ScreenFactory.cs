@@ -10,6 +10,7 @@ namespace PineTree.Classes
 
         public UserControl GetScreen(AppScreen screen)
         {
+            if (screen == AppScreen.PriceManagement) screen = AppScreen.PriceList;
             UserControl control;
             if (_cache.TryGetValue(screen, out control))
             {
@@ -32,6 +33,12 @@ namespace PineTree.Classes
                     return new UcCustInfo();
                 case AppScreen.PriceItems:
                     return new UcPriceItems();
+                case AppScreen.PriceItemsAccessory:
+                    return new UcPriceItemsAccessory();
+                case AppScreen.PriceList:
+                    return new UcPriceList();
+                case AppScreen.PriceCustomer:
+                    return new UcPriceCustomer();
                 case AppScreen.Order:
                     return new UcOrderInfo();
                 case AppScreen.Print:

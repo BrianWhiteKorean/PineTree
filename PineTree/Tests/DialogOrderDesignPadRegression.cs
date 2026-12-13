@@ -32,11 +32,15 @@ class DialogOrderDesignPadRegression {
  Application.DoEvents();
  Check(((PictureBox)Field(form,"pictureBox1")).Image==null,"legacy order without a saved PNG does not analyze its local source automatically");
  Check((decimal)Get(editor,"Quantity")==2 && (decimal)Get(editor,"WidthMm")==1000,"cacheless restore preserves saved dimensions and quantity");
+ Check(Num(form,"tbArea")==2m,"legacy footer shows quantity-adjusted minimum billable area");
  Check(Num(form,"tbQty")==2 && Num(form,"tbUnitPrice")==3000 && Num(form,"tbTotalAmount")==16500,"footer displays stored quantity, price, order total");
+ Field(form,"tbUnitPrice").GetType().GetProperty("Value").SetValue(Field(form,"tbUnitPrice"),5000m,null);Check(Num(form,"tbUnitPrice")==5000m && Num(form,"tbTotalAmount")==20900m,"manual legacy price updates row and stored-order total");
  var grid=Field(form,"FGrid1");grid.GetType().GetProperty("Row").SetValue(grid,2,null);Call(form,"UpdateSelectedOrderEditor");var second=Field(form,"m_orderEditor");
  Check(second!=null && second.GetType().Name=="UcOrder라텍스_그룹A" && (decimal)Get(second,"Quantity")==3,"saved latex banner restores its editor and quantity");
+ Check(Num(form,"tbArea")==3m,"legacy second row shows total billable area");
  grid.GetType().GetProperty("Row").SetValue(grid,1,null);Call(form,"UpdateSelectedOrderEditor");Check(ReferenceEquals(editor,Field(form,"m_orderEditor")),"returning to a row preserves its editor");
- var saves=(IList)Call(form,"CreateOrderItemSaveDataList");Check(saves.Count==2 && (decimal)Get(saves[0],"Qty")==2 && (decimal)Get(saves[1],"Qty")==3,"restored items retain save data");
+ Check(Num(form,"tbUnitPrice")==5000m,"manual legacy price survives row selection changes");
+ var saves=(IList)Call(form,"CreateOrderItemSaveDataList");Check((decimal?)Get(saves[0],"UnitPrice")==5000m,"manual legacy price saved in item data");Check(saves.Count==2 && (decimal)Get(saves[0],"Qty")==2 && (decimal)Get(saves[1],"Qty")==3,"restored items retain save data");
  Call(form,"btnCancel_Click",null,EventArgs.Empty);Check(form.DialogResult==DialogResult.Cancel,"cancel closes modal dialog");
  }
  return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}

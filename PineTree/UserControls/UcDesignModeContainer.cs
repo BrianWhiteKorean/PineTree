@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Data;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using PineTree.Classes;
 using PineTree.Dialogs;
@@ -15,7 +17,10 @@ namespace PineTree.UserControls
         public event EventHandler OrderSaved;
         public event EventHandler ManagementModeRequested;
 
-        public UcDesignModeContainer() : this(new UcOrderDesignPad()) { }
+        public UcDesignModeContainer() : this(new UcOrderDesignPad(loadOrderCombosOnDisplay: true)) { }
+
+        internal UcDesignModeContainer(Task<DataTable> prefetchedOrderCombos)
+            : this(new UcOrderDesignPad(loadOrderCombosOnDisplay: true, prefetchedOrderCombos: prefetchedOrderCombos)) { }
 
         internal UcDesignModeContainer(UcOrderDesignPad orderDesigner)
         {

@@ -42,11 +42,13 @@ namespace PineTree.UserControlsOrder
             this.inputLabel6 = new C1.Win.C1InputPanel.InputLabel();
             this.inputLabel7 = new C1.Win.C1InputPanel.InputLabel();
             this.inputLabel8 = new C1.Win.C1InputPanel.InputLabel();
+            this.chkAll = new C1.Win.C1InputPanel.InputCheckBox();
             this.inputLabel9 = new C1.Win.C1InputPanel.InputLabel();
             this.tbTop = new C1.Win.C1InputPanel.InputNumericBox();
             this.tbBottom = new C1.Win.C1InputPanel.InputNumericBox();
             this.tbLeft = new C1.Win.C1InputPanel.InputNumericBox();
             this.tbRight = new C1.Win.C1InputPanel.InputNumericBox();
+            this.tbAll = new C1.Win.C1InputPanel.InputNumericBox();
             this.inputLabel2 = new C1.Win.C1InputPanel.InputLabel();
             this.cbSpot = new C1.Win.C1InputPanel.InputComboBox();
             this.inputOption1 = new C1.Win.C1InputPanel.InputOption();
@@ -57,8 +59,7 @@ namespace PineTree.UserControlsOrder
             this.cbCutType = new C1.Win.C1InputPanel.InputComboBox();
             this.inputOption2 = new C1.Win.C1InputPanel.InputOption();
             this.inputOption3 = new C1.Win.C1InputPanel.InputOption();
-            this.tbAll = new C1.Win.C1InputPanel.InputNumericBox();
-            this.chkAll = new C1.Win.C1InputPanel.InputCheckBox();
+            this.chkImageBorder = new C1.Win.C1InputPanel.InputCheckBox();
             ((System.ComponentModel.ISupportInitialize)(this.c1SplitContainer1)).BeginInit();
             this.c1SplitContainer1.SuspendLayout();
             this.c1SplitterPanel1.SuspendLayout();
@@ -79,7 +80,7 @@ namespace PineTree.UserControlsOrder
             this.c1SplitContainer1.Location = new System.Drawing.Point(0, 0);
             this.c1SplitContainer1.Name = "c1SplitContainer1";
             this.c1SplitContainer1.Panels.Add(this.c1SplitterPanel1);
-            this.c1SplitContainer1.Size = new System.Drawing.Size(398, 255);
+            this.c1SplitContainer1.Size = new System.Drawing.Size(398, 306);
             this.c1SplitContainer1.SplitterColor = System.Drawing.Color.FromArgb(((int)(((byte)(82)))), ((int)(((byte)(82)))), ((int)(((byte)(82)))));
             this.c1SplitContainer1.TabIndex = 0;
             this.c1SplitContainer1.ToolTipGradient = C1.Win.C1SplitContainer.ToolTipGradient.Vista;
@@ -90,16 +91,16 @@ namespace PineTree.UserControlsOrder
             this.c1SplitterPanel1.Controls.Add(this.btnCancel);
             this.c1SplitterPanel1.Controls.Add(this.btnOK);
             this.c1SplitterPanel1.Controls.Add(this.c1InputPanel1);
-            this.c1SplitterPanel1.Height = 255;
+            this.c1SplitterPanel1.Height = 306;
             this.c1SplitterPanel1.Location = new System.Drawing.Point(0, 0);
             this.c1SplitterPanel1.Name = "c1SplitterPanel1";
-            this.c1SplitterPanel1.Size = new System.Drawing.Size(398, 255);
+            this.c1SplitterPanel1.Size = new System.Drawing.Size(398, 306);
             this.c1SplitterPanel1.TabIndex = 0;
             // 
             // btnCancel
             // 
             this.btnCancel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-            this.btnCancel.Location = new System.Drawing.Point(293, 218);
+            this.btnCancel.Location = new System.Drawing.Point(293, 269);
             this.btnCancel.Name = "btnCancel";
             this.btnCancel.Size = new System.Drawing.Size(75, 23);
             this.btnCancel.TabIndex = 1;
@@ -109,7 +110,7 @@ namespace PineTree.UserControlsOrder
             // btnOK
             // 
             this.btnOK.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-            this.btnOK.Location = new System.Drawing.Point(212, 218);
+            this.btnOK.Location = new System.Drawing.Point(212, 269);
             this.btnOK.Name = "btnOK";
             this.btnOK.Size = new System.Drawing.Size(75, 23);
             this.btnOK.TabIndex = 1;
@@ -141,9 +142,10 @@ namespace PineTree.UserControlsOrder
             this.c1InputPanel1.Items.Add(this.tbColorName);
             this.c1InputPanel1.Items.Add(this.inputLabel4);
             this.c1InputPanel1.Items.Add(this.cbCutType);
+            this.c1InputPanel1.Items.Add(this.chkImageBorder);
             this.c1InputPanel1.Location = new System.Drawing.Point(0, 0);
             this.c1InputPanel1.Name = "c1InputPanel1";
-            this.c1InputPanel1.Size = new System.Drawing.Size(398, 200);
+            this.c1InputPanel1.Size = new System.Drawing.Size(398, 245);
             this.c1InputPanel1.TabIndex = 0;
             // 
             // inputGroupHeader1
@@ -187,6 +189,12 @@ namespace PineTree.UserControlsOrder
             this.inputLabel8.Name = "inputLabel8";
             this.inputLabel8.Padding = new System.Windows.Forms.Padding(40, 10, 0, 0);
             this.inputLabel8.Text = "우";
+            // 
+            // chkAll
+            // 
+            this.chkAll.Name = "chkAll";
+            this.chkAll.Padding = new System.Windows.Forms.Padding(30, 10, 0, 0);
+            this.chkAll.Text = "모두";
             // 
             // inputLabel9
             // 
@@ -259,6 +267,21 @@ namespace PineTree.UserControlsOrder
             this.tbRight.Name = "tbRight";
             this.tbRight.Width = 50;
             // 
+            // tbAll
+            // 
+            this.tbAll.Maximum = new decimal(new int[] {
+            999,
+            0,
+            0,
+            0});
+            this.tbAll.Minimum = new decimal(new int[] {
+            999,
+            0,
+            0,
+            -2147483648});
+            this.tbAll.Name = "tbAll";
+            this.tbAll.Width = 50;
+            // 
             // inputLabel2
             // 
             this.inputLabel2.HorizontalAlign = C1.Win.C1InputPanel.InputContentAlignment.Far;
@@ -325,32 +348,17 @@ namespace PineTree.UserControlsOrder
             this.inputOption3.Name = "inputOption3";
             this.inputOption3.Text = "정재단";
             // 
-            // tbAll
+            // chkImageBorder
             // 
-            this.tbAll.Maximum = new decimal(new int[] {
-            999,
-            0,
-            0,
-            0});
-            this.tbAll.Minimum = new decimal(new int[] {
-            999,
-            0,
-            0,
-            -2147483648});
-            this.tbAll.Name = "tbAll";
-            this.tbAll.Width = 50;
-            // 
-            // chkAll
-            // 
-            this.chkAll.Name = "chkAll";
-            this.chkAll.Padding = new System.Windows.Forms.Padding(30, 10, 0, 0);
-            this.chkAll.Text = "모두";
+            this.chkImageBorder.Name = "chkImageBorder";
+            this.chkImageBorder.Padding = new System.Windows.Forms.Padding(60, 20, 2, 2);
+            this.chkImageBorder.Text = "이미지에 디자인선 표시하기";
             // 
             // Dlg후가공공통_재단선
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 12F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(398, 255);
+            this.ClientSize = new System.Drawing.Size(398, 306);
             this.Controls.Add(this.c1SplitContainer1);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
@@ -399,5 +407,6 @@ namespace PineTree.UserControlsOrder
         private C1.Win.C1InputPanel.InputOption inputOption4;
         private C1.Win.C1InputPanel.InputCheckBox chkAll;
         private C1.Win.C1InputPanel.InputNumericBox tbAll;
+        private C1.Win.C1InputPanel.InputCheckBox chkImageBorder;
     }
 }

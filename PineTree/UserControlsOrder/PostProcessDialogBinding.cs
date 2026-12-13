@@ -61,6 +61,41 @@ namespace PineTree.UserControlsOrder
             return codes[combo.SelectedIndex];
         }
 
+        public static Func<HoleMarkRun> BindLoopEdgeRun(HoleMarkRun existing, bool enabledByDefault,
+            InputCheckBox enabled, InputRadioButton uniform, InputRadioButton fixedGap,
+            InputLabel countLabel, InputNumericBox count, InputLabel gapLabel, InputNumericBox gap)
+        {
+            enabled.Checked = existing != null || enabledByDefault;
+            fixedGap.Checked = existing?.Mode == "FIXED";
+            uniform.Checked = !fixedGap.Checked;
+            Number(count, existing?.Mode == "UNIFORM" ? existing.Count : 4, 2000, 0, 2);
+            count.Format = "#,##0";
+            count.ToolTipText = "양끝의 끈고리를 포함한 개수입니다.";
+            Number(gap, existing?.Mode == "FIXED" ? (decimal)existing.SpacingMm : 500,
+                decimalPlaces: 3, minimum: .001m);
+            gap.ToolTipText = "1:1 완성 치수 기준입니다. 양끝을 포함하도록 실제 간격을 균등 조정합니다.";
+
+            void Refresh()
+            {
+                uniform.Enabled = fixedGap.Enabled = enabled.Checked;
+                countLabel.Enabled = count.Enabled = enabled.Checked && uniform.Checked;
+                gapLabel.Enabled = gap.Enabled = enabled.Checked && fixedGap.Checked;
+            }
+
+            enabled.CheckedChanged += delegate { Refresh(); };
+            uniform.CheckedChanged += delegate { Refresh(); };
+            fixedGap.CheckedChanged += delegate { Refresh(); };
+            Refresh();
+
+            return () =>
+            {
+                if (!enabled.Checked) return null;
+                return uniform.Checked
+                    ? new HoleMarkRun { Mode = "UNIFORM", Count = (int)Read(count) }
+                    : new HoleMarkRun { Mode = "FIXED", SpacingMm = (double)Read(gap) };
+            };
+        }
+
         public static Func<HoleMarkRun> BindHoleRun(bool vertical, bool farSide, HoleMarkRun existing, decimal sourceScaleDivisor, InputCheckBox enabled, InputLabel countLabel, InputNumericBox count,
             InputRadioButton uniform, InputRadioButton fixedGap, InputNumericBox[] uniformInputs, InputLabel[] uniformLabels,
             InputNumericBox[] fixedInputs, InputComponent[] fixedAdditionalControls, InputLabel uniformStartY, InputLabel uniformEndY,

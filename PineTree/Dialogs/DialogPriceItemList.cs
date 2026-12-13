@@ -107,7 +107,7 @@ namespace PineTree.Dialogs
 
         private void btnNewProduct_Click(object sender, EventArgs e)
         {
-            using (DialogPriceItem dialog = new DialogPriceItem())
+            using (Form dialog = _accessoriesOnly ? (Form)new DialogPriceItem2(null, accessory: true) : new DialogPriceItem())
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK)
                 {
@@ -128,11 +128,13 @@ namespace PineTree.Dialogs
                 string priceCategory = GetSelectedValue(cbCategory);
                 string categoryName = GetSelectedValue(cbCategoryName);
                 DataTable priceItems = _accessoriesOnly
-                    ? PriceItemRepository.GetAccessoryPriceItems(priceCategory, categoryName, tbItemName.Text, _custCode)
+                    ? PriceItemRepository.GetPineTreeAccessoryPickerItems(priceCategory, categoryName, tbItemName.Text, _custCode)
                     : PriceItemRepository.GetBasicPriceItems(priceCategory, categoryName, tbItemName.Text);
                 PrepareGridData(priceItems);
 
+                var previousItems = FGrid1.DataSource as DataTable;
                 FGrid1.DataSource = priceItems;
+                previousItems?.Dispose();
                 InitGrid();
             }
             catch (Exception ex)
@@ -149,7 +151,7 @@ namespace PineTree.Dialogs
                 cbCategory.Items.Clear();
                 cbCategory.Items.Add(AllText);
                 cbCategory.Enabled = true;
-                using (DataTable categories = _accessoriesOnly ? GetAccessoryCategories(null, "PriceCategory") : PriceItemRepository.GetPriceCategories())
+                using (DataTable categories = _accessoriesOnly ? PriceItemRepository.GetPineTreeAccessoryPriceCategories() : PriceItemRepository.GetPriceCategories())
                     foreach (DataRow row in categories.Rows)
                         cbCategory.Items.Add(row["PriceCategory"].ToString());
                 SelectComboItem(cbCategory, selectedText);
@@ -193,13 +195,14 @@ namespace PineTree.Dialogs
                 cbCategoryName.SelectedIndex = 0;
 
                 string priceCategory = GetSelectedValue(cbCategory);
-                DataTable categoryNames = _accessoriesOnly ? GetAccessoryCategories(priceCategory, "CategoryName") : PriceItemRepository.GetCategoryNames(priceCategory);
-                foreach (DataRow row in categoryNames.Rows)
+                using (DataTable categoryNames = _accessoriesOnly
+                    ? PriceItemRepository.GetPineTreeCategoryNames(priceCategory, accessory: true)
+                    : PriceItemRepository.GetCategoryNames(priceCategory))
                 {
-                    string categoryName = row["CategoryName"].ToString();
-                    if (!cbCategoryName.Items.Contains(categoryName))
+                    foreach (DataRow row in categoryNames.Rows)
                     {
-                        cbCategoryName.Items.Add(categoryName);
+                        string categoryName = row["CategoryName"].ToString();
+                        if (!cbCategoryName.Items.Contains(categoryName)) cbCategoryName.Items.Add(categoryName);
                     }
                 }
 
@@ -213,12 +216,6 @@ namespace PineTree.Dialogs
             {
                 _loadingCategoryNames = false;
             }
-        }
-
-        private DataTable GetAccessoryCategories(string priceCategory, string column)
-        {
-            using (DataTable items = PriceItemRepository.GetAccessoryPriceItems(priceCategory, null, null, _custCode))
-                return items.DefaultView.ToTable(true, column);
         }
 
         private string GetSelectedValue(C1.Win.C1Input.C1ComboBox comboBox)
@@ -273,6 +270,7 @@ namespace PineTree.Dialogs
             SetColumn("ItemType", string.Empty, 0, TextAlignEnum.CenterCenter, false);
             SetColumn("Material", string.Empty, 0, TextAlignEnum.CenterCenter, false);
             SetColumn("SeqNo", string.Empty, 0, TextAlignEnum.CenterCenter, false);
+            SetColumn("OrderPriceItemSeqNo", string.Empty, 0, TextAlignEnum.CenterCenter, false);
             SetColumn("PriceItemPriceId", string.Empty, 0, TextAlignEnum.CenterCenter, false);
             SetColumn("No", "번호", 35, TextAlignEnum.CenterCenter, true);
             SetColumn("PriceCategory", "카테고리", 110, TextAlignEnum.LeftCenter, true);
@@ -321,9 +319,12 @@ namespace PineTree.Dialogs
             }
 
             long seqNo;
-            if (!TryGetLong("SeqNo", out seqNo) || seqNo <= 0)
+            if (!TryGetLong(_accessoriesOnly ? "OrderPriceItemSeqNo" : "SeqNo", out seqNo) || seqNo <= 0)
             {
-                MessageBox.Show("선택한 품목의 순번을 확인할 수 없습니다.", "품목 선택", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                string message = _accessoriesOnly
+                    ? "기존 주문 품목과 연결되지 않은 부자재는 주문에 추가할 수 없습니다."
+                    : "선택한 품목의 순번을 확인할 수 없습니다.";
+                MessageBox.Show(message, "품목 선택", MessageBoxButtons.OK, MessageBoxIcon.Warning);
 
                 return;
             }

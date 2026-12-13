@@ -999,10 +999,10 @@
             this.FGrid1.AllowSorting = C1.Win.C1FlexGrid.AllowSortingEnum.None;
             this.FGrid1.ColumnInfo = "10,0,0,0,0,100,Columns:";
             this.FGrid1.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.FGrid1.Location = new System.Drawing.Point(0, 62);
+            this.FGrid1.Location = new System.Drawing.Point(0, 73);
             this.FGrid1.Name = "FGrid1";
             this.FGrid1.Rows.DefaultSize = 20;
-            this.FGrid1.Size = new System.Drawing.Size(411, 180);
+            this.FGrid1.Size = new System.Drawing.Size(411, 169);
             this.FGrid1.TabIndex = 7;
             this.FGrid1.VisualStyle = C1.Win.C1FlexGrid.VisualStyle.Office2010Silver;
             // 
@@ -1015,24 +1015,24 @@
             this.panel1.Dock = System.Windows.Forms.DockStyle.Top;
             this.panel1.Location = new System.Drawing.Point(0, 27);
             this.panel1.Name = "panel1";
-            this.panel1.Size = new System.Drawing.Size(411, 35);
+            this.panel1.Size = new System.Drawing.Size(411, 46);
             this.panel1.TabIndex = 2;
             // 
             // c1Button2
             // 
             this.c1Button2.Image = ((System.Drawing.Image)(resources.GetObject("c1Button2.Image")));
-            this.c1Button2.Location = new System.Drawing.Point(41, 8);
+            this.c1Button2.Location = new System.Drawing.Point(56, 8);
             this.c1Button2.Name = "c1Button2";
-            this.c1Button2.Size = new System.Drawing.Size(22, 22);
+            this.c1Button2.Size = new System.Drawing.Size(34, 29);
             this.c1Button2.TabIndex = 0;
             this.c1Button2.UseVisualStyleBackColor = true;
             // 
             // btnAdd
             // 
             this.btnAdd.Image = ((System.Drawing.Image)(resources.GetObject("btnAdd.Image")));
-            this.btnAdd.Location = new System.Drawing.Point(13, 8);
+            this.btnAdd.Location = new System.Drawing.Point(17, 8);
             this.btnAdd.Name = "btnAdd";
-            this.btnAdd.Size = new System.Drawing.Size(22, 22);
+            this.btnAdd.Size = new System.Drawing.Size(34, 29);
             this.btnAdd.TabIndex = 0;
             this.btnAdd.UseVisualStyleBackColor = true;
             // 

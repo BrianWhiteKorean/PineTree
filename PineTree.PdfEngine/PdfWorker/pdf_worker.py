@@ -48,6 +48,11 @@ def measure(stage):
     return _NO_TIMING if _TIMINGS is None else _timed(stage)
 
 MM = 72.0 / 25.4
+OUTPUT_SIZE_CONFIRMATION_THRESHOLD_MM = 20000
+
+
+class OversizeOutputError(ValueError):
+    pass
 SUPPORTED = {".pdf", ".ai", ".eps", ".png", ".jpg", ".jpeg"}
 DESCRIPTIONS = {".pdf": "Adobe PDF 문서", ".ai": "Adobe Illustrator 문서",
                 ".png": "PNG 이미지", ".eps": "Encapsulated PostScript 문서", ".jpg": "JPEG 이미지", ".jpeg": "JPEG 이미지"}
@@ -152,10 +157,9 @@ def open_document(source: Path, work: Path, request: dict):
             raise ValueError("이 AI는 PDF 호환 데이터 없이 저장되었습니다. Illustrator에서 PDF 호환 옵션으로 다시 저장해주세요.")
     # Normalize page rotation in a temporary copy so render and crop coordinates agree.
     if any(int(p.get("/Rotate", 0)) % 360 for p in reader.pages):
-        writer = PdfWriter()
-        for page in reader.pages:
+        writer = PdfWriter(clone_from=reader)
+        for page in writer.pages:
             page.transfer_rotation_to_content()
-            writer.add_page(page)
         normalized = work / "rotated.pdf"
         writer.write(normalized)
         reader = PdfReader(normalized)
@@ -308,6 +312,7 @@ def inspect_file(source, reader, details, page_index):
         source_height = details["PixelHeight"] * 25.4 / dy
         if not valid_dpi: dimension_note = "DPI 정보가 없어 72 DPI 기준 치수를 사용합니다."
     return {"SourceWidthMm": source_width, "SourceHeightMm": source_height, "SourceDimensionNote": dimension_note,
+            "SourceUserUnit": float(page.user_unit),
             **detect_cutline(page), "FileType": source.suffix[1:].upper() + " : " + description,
             "FileInfo": " · ".join(parts), "PageCount": len(reader.pages), "Region": list(region),
             "RegionDescription": region_label, "PageWidthMm": cw, "PageHeightMm": ch,
@@ -366,10 +371,10 @@ def has_thru(resources, visited=None, spot_name="thru"):
 
 def generation_settings(raw=None):
     # No Settings is the legacy PET preset used by DialogOrderInfoEdit.
-    s = {"TargetWidthMm": 600, "TargetHeightMm": 1800, "OutputRipScale": 1, "FitMode": "CONTAIN", "ExpandImage": False, "SourceRotationDegreesClockwise": 0, "SourceFlipHorizontal": False,
+    s = {"TargetWidthMm": 600, "TargetHeightMm": 1800, "OutputRipScale": 1, "AllowOversizeOutput": False, "FitMode": "CONTAIN", "ExpandImage": False, "StretchImageToTarget": False, "SourceRotationDegreesClockwise": 0, "SourceFlipHorizontal": False,
          "EdgeTopMm": 0, "EdgeBottomMm": 0, "EdgeLeftMm": 0, "EdgeRightMm": 0,
          "MakeAlScroll": False, "ScrollTopMm": 5, "ScrollBottomMm": 5,
-         "CutInsetsFromPage": False, "CutlineBySide": False,
+         "CutInsetsFromPage": False, "CutlineBySide": False, "CutlineFromImage": False, "DrawOffsetCutline": True, "ShowImageBorder": False,
          "CutInsetTopMm": 0, "CutInsetBottomMm": 0, "CutInsetLeftMm": 0, "CutInsetRightMm": 0,
          "MakeCutline": True, "LineWidthMm": .18, "CutlineColorMode": "SPOT", "SpotColorName": "thru", "MakeHole": True,
          "HoleBackgroundColor": "#FFFFFF", "HoleMarkerColor": "#000000", "HoleMarkKind": "CROSS", "HoleType": "FOUR_CORNERS", "MarkLeftRightMm": 20, "MarkTopBottomMm": 20, "HoleEdges": None, "HolePlacements": None, "HoleSpacingMm": 500,
@@ -377,7 +382,7 @@ def generation_settings(raw=None):
          "WoodExtraLineThicknessMm": .17/MM, "WoodDesignLineThicknessMm": .17/MM,
          "MakeWoodTopBottom": False, "WoodTopBottomExtraMm": 0, "MakeWoodTopBottomDesignLine": False, "WoodTopBottomDesignOffsetMm": 0,
          "WoodTopBottomExtraLineThicknessMm": .17/MM, "WoodTopBottomDesignLineThicknessMm": .17/MM,
-         "RopeSewPasses": [], "HemSewPasses": []}
+         "RopeSewPasses": [], "HemSewPasses": [], "BandSewPasses": [], "PoleSewPasses": [], "LoopSew": None}
     if raw is not None:
         if not isinstance(raw, dict):
             raise ValueError("PDF 생성 조건은 JSON 객체여야 합니다.")
@@ -394,10 +399,11 @@ def generation_settings(raw=None):
             raise ValueError("유효한 숫자가 아닙니다: " + key)
     if s["OutputRipScale"] < 1:
         raise ValueError("RIP 출력 배율은 1 이상이어야 합니다.")
-    for key in ("SourceFlipHorizontal", "CutInsetsFromPage", "CutlineBySide", "ExpandImage", "MakeAlScroll", "MakeCutline", "MakeHole", "MakeWood", "MakeWoodDesignLine", "MakeWoodTopBottom", "MakeWoodTopBottomDesignLine"):
+    for key in ("SourceFlipHorizontal", "CutInsetsFromPage", "CutlineBySide", "CutlineFromImage", "DrawOffsetCutline", "ShowImageBorder", "ExpandImage", "StretchImageToTarget", "MakeAlScroll", "MakeCutline", "MakeHole", "MakeWood", "MakeWoodDesignLine", "MakeWoodTopBottom", "MakeWoodTopBottomDesignLine"):
         if not isinstance(s[key], bool):
             raise ValueError("생성 여부는 true/false 값이어야 합니다.")
-    if s["CutlineBySide"] and not any(s[f"CutInset{side}Mm"] for side in ("Top", "Bottom", "Left", "Right")):
+    omit_empty_cut = not s["ShowImageBorder"] if s["CutlineFromImage"] else s["CutlineBySide"]
+    if omit_empty_cut and not any(s[f"CutInset{side}Mm"] for side in ("Top", "Bottom", "Left", "Right")):
         s["MakeCutline"] = False
     if isinstance(s["SourceRotationDegreesClockwise"], bool) or s["SourceRotationDegreesClockwise"] not in (0, 90, 180, 270):
         raise ValueError("원본 회전은 0, 90, 180, 270도여야 합니다.")
@@ -428,11 +434,80 @@ def generation_settings(raw=None):
         if not math.isfinite(thickness) or not 0 < thickness <= 100000:
             raise ValueError("사방시접미싱 선두께는 양수여야 합니다.")
         kind = raw_hem.get("TypeCode", "SINGLE")
-        hems.append({"TypeCode": kind, "MarginMm": 30 if kind == "DOUBLE" else 15, "LineThicknessMm": thickness})
+        design_color = raw_hem.get("DesignLineColor")
+        if design_color is not None and not is_hex_color(design_color):
+            raise ValueError("사방시접미싱 디자인선 색상은 #RRGGBB 형식이어야 합니다.")
+        hems.append({"TypeCode": kind, "MarginMm": 30 if kind == "DOUBLE" else 15,
+                     "LineThicknessMm": thickness, "DesignLineColor": design_color})
     s["HemSewPasses"] = hems
+    if not isinstance(s["BandSewPasses"], list):
+        raise ValueError("밴드미싱 목록이 올바르지 않습니다.")
+    bands = []
+    for raw_band in s["BandSewPasses"]:
+        if not isinstance(raw_band, dict):
+            raise ValueError("밴드미싱 설정이 올바르지 않습니다.")
+        try:
+            margin = float(raw_band["MarginMm"])
+            thickness = float(raw_band.get("LineThicknessMm", .06))
+        except (KeyError, ValueError, TypeError):
+            raise ValueError("밴드미싱 간격과 선두께는 숫자여야 합니다.")
+        if not (0 < margin <= 100000 and 0 < thickness <= 100000):
+            raise ValueError("밴드미싱 간격과 선두께는 0 초과 100,000mm 이하로 입력해주세요.")
+        color = raw_band.get("LineColor", "#000000")
+        if not is_hex_color(color):
+            raise ValueError("밴드미싱 사방선 색상은 #RRGGBB 형식이어야 합니다.")
+        bands.append(dict(MarginMm=margin, LineThicknessMm=thickness, LineColor=color))
+    s["BandSewPasses"] = bands
+    loop = s["LoopSew"]
+    if loop is not None:
+        if not isinstance(loop, dict) or loop.get("TypeCode") not in ("FOUR_CORNERS", "CORNERS", "EDGE_MIDPOINTS", "BOTH"):
+            raise ValueError("끈고리 배치를 선택해주세요.")
+        outer_color = loop.get("OuterColor", "#FFFFFF")
+        inner_color = loop.get("InnerColor", "#000000")
+        if not all(is_hex_color(color) for color in (outer_color, inner_color)):
+            raise ValueError("끈고리 색상은 #RRGGBB 형식이어야 합니다.")
+        s["LoopSew"] = dict(TypeCode=loop["TypeCode"], OuterColor=outer_color, InnerColor=inner_color)
+        placements = loop.get("Placements")
+        if loop["TypeCode"] == "FOUR_CORNERS":
+            if not isinstance(placements, list) or not placements:
+                raise ValueError("사방 끈고리 배치를 추가해주세요.")
+            s["LoopSew"]["Placements"] = [loop_placement(s, placement) for placement in placements]
+        elif placements is not None:
+            raise ValueError("끈고리 배치를 선택해주세요.")
+    if not isinstance(s["PoleSewPasses"], list):
+        raise ValueError("봉미싱 목록이 올바르지 않습니다.")
+    poles = []
+    for raw_pole in s["PoleSewPasses"]:
+        if not isinstance(raw_pole, dict):
+            raise ValueError("봉미싱 설정이 올바르지 않습니다.")
+        try:
+            offsets = {side: float(raw_pole[side]) for side in ("LeftMm", "BottomMm", "RightMm", "TopMm")
+                       if raw_pole.get(side) is not None}
+            thickness = float(raw_pole.get("LineThicknessMm", .06))
+        except (ValueError, TypeError):
+            raise ValueError("봉미싱 간격과 선두께는 숫자여야 합니다.")
+        if not offsets or not all(0 <= value <= 100000 for value in offsets.values()):
+            raise ValueError("봉미싱 방향을 선택하고 간격은 0 이상 100,000mm 이하로 입력해주세요.")
+        if not 0 < thickness <= 100000:
+            raise ValueError("봉미싱 선두께는 0 초과 100,000mm 이하로 입력해주세요.")
+        color = raw_pole.get("LineColor", "#000000")
+        if not is_hex_color(color):
+            raise ValueError("봉미싱 선 색상은 #RRGGBB 형식이어야 합니다.")
+        slit_color = raw_pole.get("SlitColor")
+        if slit_color is not None and not is_hex_color(slit_color):
+            raise ValueError("봉미싱 절개선 색상은 #RRGGBB 형식이어야 합니다.")
+        design_line = raw_pole.get("MakeDesignLine", False)
+        if not isinstance(design_line, bool):
+            raise ValueError("봉미싱 디자인선 설정은 true/false 값이어야 합니다.")
+        poles.append(dict(offsets, LineThicknessMm=thickness, LineColor=color,
+                          SlitColor=slit_color, MakeDesignLine=design_line))
+    s["PoleSewPasses"] = poles
     if min(s["TargetWidthMm"], s["TargetHeightMm"]) <= 0:
         raise ValueError("완성 가로·세로는 양수여야 합니다.")
-    if min(s[k] for k in ("EdgeTopMm", "EdgeBottomMm", "EdgeLeftMm", "EdgeRightMm")) < 0:
+    if (s["TargetWidthMm"] + s["EdgeLeftMm"] + s["EdgeRightMm"] <= 0
+            or s["TargetHeightMm"] + s["EdgeTopMm"] + s["EdgeBottomMm"] <= 0):
+        raise ValueError("이미지 확장 후 대지의 가로·세로는 0보다 커야 합니다.")
+    if not s["ExpandImage"] and min(s[k] for k in ("EdgeTopMm", "EdgeBottomMm", "EdgeLeftMm", "EdgeRightMm")) < 0:
         raise ValueError("가장자리 여유는 0 이상이어야 합니다.")
     if s["MakeWood"] and (s["WoodExtraMm"] < 0 or s["WoodDesignOffsetMm"] < 0
             or (s["MakeWoodDesignLine"] and s["WoodDesignOffsetMm"] > s["WoodExtraMm"])):
@@ -447,11 +522,13 @@ def generation_settings(raw=None):
     if s["MakeWoodTopBottom"] and any(not 0 < s[k] <= 100000 for k in ("WoodTopBottomExtraLineThicknessMm", "WoodTopBottomDesignLineThicknessMm")):
         raise ValueError("상하각목 선두께는 0 초과 100,000mm 이하로 입력해주세요.")
     finished_width, finished_height = hole_finished_size(s)
-    if max(finished_width+s["EdgeLeftMm"]+s["EdgeRightMm"], finished_height+s["EdgeTopMm"]+s["EdgeBottomMm"]) > 14400:
-        raise ValueError("출력 크기는 14,400mm 이하여야 합니다.")
+    if s["AllowOversizeOutput"] is not True and max(
+        finished_width+s["EdgeLeftMm"]+s["EdgeRightMm"], finished_height+s["EdgeTopMm"]+s["EdgeBottomMm"]
+    ) > OUTPUT_SIZE_CONFIRMATION_THRESHOLD_MM:
+        raise OversizeOutputError("출력 크기가 20,000mm를 초과합니다.")
     if s["FitMode"] not in ("CONTAIN", "COVER"):
         raise ValueError("지원하지 않는 배치방식입니다.")
-    if s["MakeCutline"] and (abs(s["CutInsetLeftMm"])+abs(s["CutInsetRightMm"]) >= finished_width+(s["EdgeLeftMm"]+s["EdgeRightMm"] if s["CutInsetsFromPage"] else 0)
+    if s["MakeCutline"] and not s["CutlineFromImage"] and (abs(s["CutInsetLeftMm"])+abs(s["CutInsetRightMm"]) >= finished_width+(s["EdgeLeftMm"]+s["EdgeRightMm"] if s["CutInsetsFromPage"] else 0)
             or abs(s["CutInsetTopMm"])+abs(s["CutInsetBottomMm"]) >= finished_height+(s["EdgeTopMm"]+s["EdgeBottomMm"] if s["CutInsetsFromPage"] else 0)):
         raise ValueError("재단 여백을 적용한 가로·세로 길이는 0보다 커야 합니다.")
     if s["MakeCutline"]:
@@ -465,7 +542,7 @@ def generation_settings(raw=None):
     if s["MakeHole"]:
         for key in ("HoleBackgroundColor", "HoleMarkerColor"):
             color = s[key]
-            if not isinstance(color, str) or len(color) != 7 or color[0] != "#" or any(c not in "0123456789abcdefABCDEF" for c in color[1:]):
+            if not is_hex_color(color):
                 raise ValueError("타공 색상은 #RRGGBB 형식이어야 합니다.")
         if s["HoleMarkKind"] not in ("DOT", "CROSS"):
             raise ValueError("지원하지 않는 타공 마크종류입니다.")
@@ -487,10 +564,15 @@ def generation_settings(raw=None):
     return s
 
 
+def is_hex_color(color):
+    return (isinstance(color, str) and len(color) == 7 and color[0] == "#"
+            and all(c in "0123456789abcdefABCDEF" for c in color[1:]))
+
+
 def sewing_passes(s):
     # Both sewing operations add physical white margins, without extra stroke padding.
     hems = [dict(TopMm=h["MarginMm"], BottomMm=h["MarginMm"], LeftMm=h["MarginMm"], RightMm=h["MarginMm"],
-                 LineThicknessMm=h["LineThicknessMm"]) for h in s["HemSewPasses"]]
+                 LineThicknessMm=h["LineThicknessMm"], DesignLineColor=h["DesignLineColor"]) for h in s["HemSewPasses"]]
     return s["RopeSewPasses"] + hems
 
 
@@ -513,6 +595,44 @@ def hole_edges(s, raw):
             raise ValueError("타공 방향 또는 안쪽 거리가 올바르지 않습니다.")
         edges.update({enabled_key: enabled, inset_key: inset})
     return edges
+
+
+def loop_placement(s, row):
+    if not isinstance(row, dict):
+        raise ValueError("끈고리 배치가 올바르지 않습니다.")
+    if row.get("TypeCode") == "CUSTOM_SPACING":
+        horizontal = tuple(key for key in ("TopRun", "BottomRun") if row.get(key) is not None)
+        vertical = tuple(key for key in ("LeftRun", "RightRun") if row.get(key) is not None)
+        if row.get("Edges") is not None or bool(horizontal) == bool(vertical):
+            raise ValueError("한 끈고리 배치에서 상·하단 또는 좌·우측 구간을 선택해주세요.")
+        runs = {key: loop_edge_run(row[key]) for key in horizontal + vertical}
+        return dict(TypeCode="CUSTOM_SPACING", ImageCoordinates=True, **runs)
+    if (row.get("TypeCode") != "FOUR_CORNERS"
+            or not isinstance(row.get("Edges"), dict) or row.get("ImageCoordinates")
+            or any(row.get(key) is not None for key in ("TopRun", "BottomRun", "LeftRun", "RightRun"))):
+        raise ValueError("사방 끈고리 방향을 확인해주세요.")
+    # Saved corner selections may contain offsets from older releases.
+    edges = hole_edges(s, dict(row["Edges"], LeftMm=0, RightMm=0, TopMm=0, BottomMm=0))
+    if not any(edges[side+"Enabled"] for side in ("Left", "Right", "Top", "Bottom")):
+        raise ValueError("끈고리 방향을 하나 이상 선택해주세요.")
+    return dict(TypeCode="FOUR_CORNERS", Edges=edges)
+
+
+def loop_edge_run(run):
+    if not isinstance(run, dict):
+        raise ValueError("끈고리 간격 방식이 올바르지 않습니다.")
+    mode = run.get("Mode")
+    if mode == "UNIFORM":
+        count = run.get("Count")
+        if type(count) is not int or not 2 <= count <= 2000:
+            raise ValueError("양끝을 포함해 끈고리 개수를 2~2,000개로 입력해주세요.")
+        return dict(Mode=mode, Count=count)
+    if mode == "FIXED":
+        spacing = run.get("SpacingMm")
+        if type(spacing) not in (int, float) or not math.isfinite(spacing) or spacing <= 0:
+            raise ValueError("끈고리 기준 간격은 0mm보다 커야 합니다.")
+        return dict(Mode=mode, SpacingMm=spacing)
+    raise ValueError("끈고리 간격 방식을 선택해주세요.")
 
 
 def hole_placements(s):
@@ -656,17 +776,29 @@ def mark_positions(s):
     return marks
 
 
+def placement_rectangle(s, edges, width, height):
+    return (s["EdgeLeftMm"]+edges["LeftMm"], s["EdgeBottomMm"]+edges["BottomMm"],
+            width-edges["LeftMm"]-edges["RightMm"], height-edges["TopMm"]-edges["BottomMm"])
+
+
+def placement_corners(rect, edges):
+    x, y, w, h = rect
+    vertical_edges = ((x, 1, edges["LeftEnabled"]), (x+w, -1, edges["RightEnabled"]))
+    horizontal_edges = ((y, 1, edges["BottomEnabled"]), (y+h, -1, edges["TopEnabled"]))
+    return [(cx, cy, sx, sy) for cx, sx, vertical in vertical_edges
+            for cy, sy, horizontal in horizontal_edges if vertical or horizontal]
+
+
 def placement_mark_positions(s, kind, edges, spacing, width, height):
     left, right = edges["LeftEnabled"], edges["RightEnabled"]
     bottom, top = edges["BottomEnabled"], edges["TopEnabled"]
     if not (left or right or bottom or top):
         return []
-    x0, y0 = s["EdgeLeftMm"]+edges["LeftMm"], s["EdgeBottomMm"]+edges["BottomMm"]
-    w = width - edges["LeftMm"] - edges["RightMm"]
-    h = height - edges["TopMm"] - edges["BottomMm"]
-    vertical_edges = [(x, enabled) for x, enabled in ((x0, left), (x0+w, right))]
-    horizontal_edges = [(y, enabled) for y, enabled in ((y0, bottom), (y0+h, top))]
-    corners = [(x, y) for x, vertical in vertical_edges for y, horizontal in horizontal_edges if vertical or horizontal]
+    rect = placement_rectangle(s, edges, width, height)
+    x0, y0, w, h = rect
+    vertical_edges = ((x0, left), (x0+w, right))
+    horizontal_edges = ((y0, bottom), (y0+h, top))
+    corners = [(x, y) for x, y, _, _ in placement_corners(rect, edges)]
     if kind == "FOUR_CORNERS":
         return corners
     horizontal_count, vertical_count = int(bottom)+int(top), int(left)+int(right)
@@ -726,6 +858,11 @@ def transform_artwork(source, region, clockwise_degrees, flip_horizontal):
     return transformed, (0, 0, out_width, out_height)
 
 
+def outset_artwork(bounds, left, bottom, right, top):
+    x0, y0, x1, y1 = bounds
+    return x0-left*MM, y0-bottom*MM, x1+right*MM, y1+top*MM
+
+
 def generate_pdf(reader, page_index, region, destination, settings=None, writer=None):
     s = generation_settings(settings)
     marks = mark_positions(s)
@@ -754,7 +891,6 @@ def generate_pdf(reader, page_index, region, destination, settings=None, writer=
     left, bottom = s["EdgeLeftMm"]*MM, s["EdgeBottomMm"]*MM
     pw, ph = tw+left+s["EdgeRightMm"]*MM, th+bottom+s["EdgeTopMm"]*MM
     page = writer.add_blank_page(width=pw, height=ph)
-    page.trimbox = RectangleObject([left, bottom, left+tw, bottom+th])
     page.bleedbox = RectangleObject([0, 0, pw, ph])
     form = DecodedStreamObject()
     form.set_data(source.get_contents().get_data())
@@ -781,14 +917,18 @@ def generate_pdf(reader, page_index, region, destination, settings=None, writer=
     sw, sh = x1-x0, y1-y0
     image_left, image_bottom = left+rope_left+wood, bottom+rope_bottom+wood_y+scroll_bottom
     factor = (max if s["FitMode"] == "COVER" else min)(image_width/sw, image_height/sh)
-    w, h = sw*factor, sh*factor
+    factor_x = image_width/sw if s["StretchImageToTarget"] else factor
+    factor_y = image_height/sh if s["StretchImageToTarget"] else factor
+    w, h = sw*factor_x, sh*factor_y
     x, y = image_left+(image_width-w)/2, image_bottom+(image_height-h)/2
+    artwork_bounds = (max(x, image_left), max(y, image_bottom),
+                      min(x+w, image_left+image_width), min(y+h, image_bottom+image_height))
 
     # Keep the main artwork at page level. Wrapping this AI's existing non-isolated
     # transparency groups in another Form changes soft-mask compositing in PDFium.
     imported = copy.copy(source)
     imported.cropbox = RectangleObject(region)
-    page.merge_transformed_page(imported, Transformation((factor, 0, 0, factor, x-x0*factor, y-y0*factor)))
+    page.merge_transformed_page(imported, Transformation((factor_x, 0, 0, factor_y, x-x0*factor_x, y-y0*factor_y)))
     main_content = (f"q {image_left:.8f} {image_bottom:.8f} {image_width:.8f} {image_height:.8f} re W n\n".encode("ascii")
                     + page.get_contents().get_data() + b"\nQ\n")
     if s["ExpandImage"] and (pw > tw or ph > th):
@@ -799,7 +939,7 @@ def generate_pdf(reader, page_index, region, destination, settings=None, writer=
     resources = page["/Resources"]
     # Extend only edge strips; the main design remains a vector at its exact scale.
     # Contain letterboxing stays white when the source aspect ratio differs.
-    if not s["ExpandImage"] and (s["FitMode"] == "COVER" or (abs(w-image_width) < .1*MM and abs(h-image_height) < .1*MM)):
+    if not s["StretchImageToTarget"] and not s["ExpandImage"] and (s["FitMode"] == "COVER" or (abs(w-image_width) < .1*MM and abs(h-image_height) < .1*MM)):
         # Cover uses the visible crop edges, not the parts outside the trim box.
         x0, y0, x1, y1 = max(x0, x0+(image_left-x)/factor), max(y0, y0+(image_bottom-y)/factor), min(x1, x1-(x+w-image_left-image_width)/factor), min(y1, y1-(y+h-image_bottom-image_height)/factor)
         sw, sh = x1-x0, y1-y0
@@ -874,32 +1014,44 @@ def generate_pdf(reader, page_index, region, destination, settings=None, writer=
             drawn.append((position, line_width))
             instructions.append(f"q {white_name} gs 0 0 0 1 K {line_width:.10f} w "
                                 f"{left+rope_left:.8f} {position:.8f} m {left+rope_left+art_width:.8f} {position:.8f} l S Q")
-    # Keep the vector artwork intact, adding white sewing margins and two black rectangles per pass.
-    rx, ry, rw, rh = left+rope_left, bottom+rope_bottom, art_width, art_height
-    for rope in sewings:
-        stroke = rope["LineThicknessMm"]*MM
-        instructions.append(f"q {white_name} gs 0 0 0 1 K {stroke:.10f} w {rx:.8f} {ry:.8f} {rw:.8f} {rh:.8f} re S Q")
-        rx -= rope["LeftMm"]*MM
-        ry -= rope["BottomMm"]*MM
-        rw += (rope["LeftMm"]+rope["RightMm"])*MM
-        rh += (rope["TopMm"]+rope["BottomMm"])*MM
-        instructions.append(f"q {white_name} gs 0 0 0 1 K {stroke:.10f} w {rx+stroke/2:.8f} {ry+stroke/2:.8f} {rw-stroke:.8f} {rh-stroke:.8f} re S Q")
-    def marker_color(hex_color):
+    def process_color(hex_color, operator="K"):
         red, green, blue = (int(hex_color[i:i+2], 16)/255 for i in (1, 3, 5))
         black = 1-max(red, green, blue)
         cyan, magenta, yellow = (0, 0, 0) if black == 1 else tuple((1-v-black)/(1-black) for v in (red, green, blue))
-        return f"{cyan:g} {magenta:g} {yellow:g} {black:g} K"
+        return f"{cyan:g} {magenta:g} {yellow:g} {black:g} {operator}"
 
-    hole_color = marker_color(s["HoleBackgroundColor"])
-    dot_color = marker_color(s["HoleMarkerColor"])
+    def stroke_rectangle(rect, stroke, color="0 0 0 1 K"):
+        x, y, width, height = rect
+        return f"q {white_name} gs {color} {stroke:.10f} w {x:.8f} {y:.8f} {width:.8f} {height:.8f} re S Q"
+
+    image_x0, image_y0, image_x1, image_y1 = artwork_bounds
+    artwork_rect = (image_x0, image_y0, image_x1-image_x0, image_y1-image_y0)
+    rx, ry, rw, rh = left+rope_left, bottom+rope_bottom, art_width, art_height
+    for sewing in sewings:
+        stroke = sewing["LineThicknessMm"]*MM
+        inner_rect = (rx, ry, rw, rh)
+        design_color = sewing.get("DesignLineColor")
+        # Use one stroke when the design outline coincides with the inner sewing guide.
+        if not design_color or any(abs(a-b) > 1e-7 for a, b in zip(inner_rect, artwork_rect)):
+            instructions.append(stroke_rectangle(inner_rect, stroke))
+        if design_color:
+            instructions.append(stroke_rectangle(artwork_rect, stroke, process_color(design_color)))
+        rx -= sewing["LeftMm"]*MM
+        ry -= sewing["BottomMm"]*MM
+        rw += (sewing["LeftMm"]+sewing["RightMm"])*MM
+        rh += (sewing["TopMm"]+sewing["BottomMm"])*MM
+        instructions.append(stroke_rectangle((rx+stroke/2, ry+stroke/2, rw-stroke, rh-stroke), stroke))
+
+    hole_color = process_color(s["HoleBackgroundColor"])
+    dot_color = process_color(s["HoleMarkerColor"])
     # Keep the existing black overprint; other marker colors knock out the halo.
     dot_state = black_name if s["HoleMarkerColor"].upper() == "#000000" else white_name
     for mx, my in marks:
         cx, cy = mx*MM, my*MM
         if s["HoleMarkKind"] == "DOT":
-            # The halo is 2 mm at final print size. The delivery page is scaled below.
-            halo_diameter = 2*MM
-            center_diameter = halo_diameter*.8
+            # Diameters are in final print size. The delivery page is scaled below.
+            halo_diameter = 2.4*MM
+            center_diameter = 1.6*MM
             point = f"{cx:.8f} {cy:.8f} m {cx:.8f} {cy:.8f} l S"
             instructions += [f"q 1 J {white_name} gs {hole_color} {halo_diameter:.8f} w {point}",
                              f"{dot_state} gs {dot_color} {center_diameter:.8f} w {point} Q"]
@@ -908,33 +1060,185 @@ def generate_pdf(reader, page_index, region, destination, settings=None, writer=
         cross = f"{cx-radius:.8f} {cy:.8f} m {cx+radius:.8f} {cy:.8f} l {cx:.8f} {cy-radius:.8f} m {cx:.8f} {cy+radius:.8f} l S"
         instructions += [f"q {cx-radius:.8f} {cy-radius:.8f} {5*MM:.8f} {5*MM:.8f} re W n 0 J {white_name} gs {hole_color} {1.5*MM:.8f} w {cross}",
                          f"{dot_state} gs {dot_color} 1 w {cross} Q"]
+    loop = s["LoopSew"]
+    loop_count = 0
+    if loop:
+        # These dimensions are at finished size. The page is later scaled for RIP delivery.
+        width, length, border = .5*MM, .8*MM, .1*MM
+        diagonal = math.sqrt(.5)
+        positions = []
+        def add_corner(x, y, sign_x, sign_y):
+            dx, dy = sign_x*diagonal, sign_y*diagonal
+            # Move the short edge inward until its ends touch the two image edges.
+            positions.append((x+dx*width/2, y+dy*width/2, dx, dy))
+
+        loop_rows = loop.get("Placements", ())
+        if loop["TypeCode"] in ("CORNERS", "BOTH"):
+            loop_rows = (dict(Edges={side+"Enabled": True for side in ("Left", "Right", "Top", "Bottom")}),)
+        image_edges = (
+            ("TopRun", (image_x0, image_y1), (image_x1, image_y1), 0, -1),
+            ("BottomRun", (image_x0, image_y0), (image_x1, image_y0), 0, 1),
+            ("LeftRun", (image_x0, image_y1), (image_x0, image_y0), 1, 0),
+            ("RightRun", (image_x1, image_y1), (image_x1, image_y0), -1, 0),
+        )
+        for placement in loop_rows:
+            if "Edges" in placement:
+                for x, y, sign_x, sign_y in placement_corners(artwork_rect, placement["Edges"]):
+                    add_corner(x, y, sign_x, sign_y)
+            else:
+                for key, start, end, dx, dy in image_edges:
+                    run = placement.get(key)
+                    if run is None:
+                        continue
+                    count = run.get("Count")
+                    if run["Mode"] == "FIXED":
+                        edge_length_mm = artwork_rect[3 if dx else 2]/MM
+                        full_edge_run = dict(run, StartLeftMm=0, StartTopMm=0)
+                        count = max(2, hole_run_endpoints(full_edge_run, edge_length_mm, 0, False)[0])
+                    points = uniform_mark_positions(start, end, count, ())
+                    add_corner(*start, dx or 1, dy or -1)
+                    positions.extend((x, y, dx, dy) for x, y in points[1:-1])
+                    add_corner(*end, dx or -1, dy or 1)
+            if len(positions) > 2000:
+                raise ValueError("전체 끈고리 마크는 최대 2,000개까지 생성할 수 있습니다.")
+        if loop["TypeCode"] in ("EDGE_MIDPOINTS", "BOTH"):
+            center_x, center_y = (image_x0+image_x1)/2, (image_y0+image_y1)/2
+            positions += [(center_x, image_y0, 0, 1), (center_x, image_y1, 0, -1),
+                          (image_x0, center_y, 1, 0), (image_x1, center_y, -1, 0)]
+        loop_count = len(positions)
+        outer_color = process_color(loop["OuterColor"], "k")
+        inner_color = process_color(loop["InnerColor"], "k")
+        instructions.append(f"q {white_name} gs "
+                            + " ".join(f"{value:.8f}" for value in artwork_rect) + " re W n")
+        for x, y, dx, dy in positions:
+            instructions.append(f"q {dy:.10f} {-dx:.10f} {dx:.10f} {dy:.10f} {x:.8f} {y:.8f} cm "
+                                f"{outer_color} {-width/2:.8f} 0 {width:.8f} {length:.8f} re f "
+                                f"{inner_color} {border-width/2:.8f} {border:.8f} "
+                                f"{width-2*border:.8f} {length-2*border:.8f} re f Q")
+        instructions.append("Q")
+    expansion_bounds = []
+    for band in s["BandSewPasses"]:
+        margin = band["MarginMm"]
+        bounds = outset_artwork(artwork_bounds, margin, margin, margin, margin)
+        band_left, band_bottom, band_right, band_top = bounds
+        expansion_bounds.append(bounds)
+        stroke = band["LineThicknessMm"]*MM
+        color = process_color(band["LineColor"])
+        instructions.append(f"q {white_name} gs {color} {stroke:.10f} w "
+                            f"{band_left:.8f} {band_bottom:.8f} {band_right-band_left:.8f} {band_top-band_bottom:.8f} re S Q")
+    pole_guides = []
+    pole_insert_at = len(instructions)
+    for pole in s["PoleSewPasses"]:
+        bounds = outset_artwork(artwork_bounds, pole.get("LeftMm", 0), pole.get("BottomMm", 0),
+                               pole.get("RightMm", 0), pole.get("TopMm", 0))
+        expansion_bounds.append(bounds)
+        pole_guides.append((pole, bounds))
+
+    trim_bounds = (left, bottom, left+tw, bottom+th)
     if s["MakeCutline"]:
-        base_left, base_bottom, base_right, base_top = (
-            (0, 0, pw, ph) if s["CutInsetsFromPage"] else (left, bottom, left+tw, bottom+th))
         inset_left, inset_bottom, inset_right, inset_top = (
             s[f"CutInset{side}Mm"]*MM for side in ("Left", "Bottom", "Right", "Top"))
-        cut_left = (max(x, image_left) if inset_left < 0 else base_left)+abs(inset_left)
-        cut_bottom = (max(y, image_bottom) if inset_bottom < 0 else base_bottom)+abs(inset_bottom)
-        cut_right = (min(x+w, image_left+image_width) if inset_right < 0 else base_right)-abs(inset_right)
-        cut_top = (min(y+h, image_bottom+image_height) if inset_top < 0 else base_top)-abs(inset_top)
+        if s["CutlineFromImage"]:
+            # Banner cut offsets are measured from the visible artwork after fit and clipping.
+            # Positive goes outward, negative inward. Zero omits the side; the checkbox
+            # controls the separate outline of the artwork.
+            visible_left, visible_bottom, visible_right, visible_top = artwork_bounds
+            # An outward offset on the opposite side cannot make an overlong inward offset valid.
+            if (visible_right-visible_left+min(0, inset_left)+min(0, inset_right) <= 0
+                    or visible_top-visible_bottom+min(0, inset_bottom)+min(0, inset_top) <= 0):
+                raise ValueError("재단 여백을 적용한 가로·세로 길이는 0보다 커야 합니다.")
+            cut_left, cut_bottom = visible_left-inset_left, visible_bottom-inset_bottom
+            cut_right, cut_top = visible_right+inset_right, visible_top+inset_top
+        else:
+            base_left, base_bottom, base_right, base_top = (
+                (0, 0, pw, ph) if s["CutInsetsFromPage"] else (left, bottom, left+tw, bottom+th))
+            cut_left = (max(x, image_left) if inset_left < 0 else base_left)+abs(inset_left)
+            cut_bottom = (max(y, image_bottom) if inset_bottom < 0 else base_bottom)+abs(inset_bottom)
+            cut_right = (min(x+w, image_left+image_width) if inset_right < 0 else base_right)-abs(inset_right)
+            cut_top = (min(y+h, image_bottom+image_height) if inset_top < 0 else base_top)-abs(inset_top)
         if cut_right <= cut_left or cut_top <= cut_bottom:
             raise ValueError("재단 여백을 적용한 가로·세로 길이는 0보다 커야 합니다.")
         stroke = s["LineWidthMm"]*MM
-        page.trimbox = RectangleObject([cut_left, cut_bottom, cut_right, cut_top])
-        if s["CutlineBySide"]:
-            edges = (
-                (inset_top, cut_left, cut_top, cut_right, cut_top),
-                (inset_bottom, cut_left, cut_bottom, cut_right, cut_bottom),
-                (inset_left, cut_left, cut_bottom, cut_left, cut_top),
-                (inset_right, cut_right, cut_bottom, cut_right, cut_top),
-            )
+        edges = (
+            (inset_top, cut_left, cut_top, cut_right, cut_top),
+            (inset_bottom, cut_left, cut_bottom, cut_right, cut_bottom),
+            (inset_left, cut_left, cut_bottom, cut_left, cut_top),
+            (inset_right, cut_right, cut_bottom, cut_right, cut_top),
+        )
+        active_edges = [edge[1:] for edge in edges if edge[0] != 0]
+        cut_by_side = len(active_edges) < 4 if s["CutlineFromImage"] else s["CutlineBySide"]
+        if cut_by_side:
             cut_path = " ".join(f"{x1:.8f} {y1:.8f} m {x2:.8f} {y2:.8f} l S"
-                                for inset, x1, y1, x2, y2 in edges if inset != 0)
+                                for x1, y1, x2, y2 in active_edges)
         else:
             cut_path = f"{cut_left:.8f} {cut_bottom:.8f} {cut_right-cut_left:.8f} {cut_top-cut_bottom:.8f} re S"
-        instructions.append(f"q {white_name} gs {cut_stroke_color} {stroke:.8f} w {cut_path} Q")
+        if s["CutlineFromImage"]:
+            if not s["DrawOffsetCutline"]:
+                cut_path = ""
+            # Retain the existing page geometry even when the offset stroke is hidden.
+            # Open sides have butt caps,
+            # so only their perpendicular extent includes half the stroke.
+            half_stroke = stroke/2
+            for x1, y1, x2, y2 in active_edges:
+                dx = half_stroke if x1 == x2 else 0
+                dy = half_stroke if y1 == y2 else 0
+                expansion_bounds.append((x1-dx, y1-dy, x2+dx, y2+dy))
+            if s["ShowImageBorder"]:
+                cut_path += (f" {visible_left:.8f} {visible_bottom:.8f} "
+                             f"{visible_right-visible_left:.8f} {visible_top-visible_bottom:.8f} re S")
+                expansion_bounds.append((visible_left-half_stroke, visible_bottom-half_stroke,
+                                         visible_right+half_stroke, visible_top+half_stroke))
+        trim_bounds = (cut_left, cut_bottom, cut_right, cut_top)
+        cap = "0 J " if s["CutlineFromImage"] else ""
+        instructions.append(f"q {cap}{white_name} gs {cut_stroke_color} {stroke:.8f} w {cut_path} Q")
+    shift_x = shift_y = 0
+    if expansion_bounds:
+        shift_x = max(0, -min(box[0] for box in expansion_bounds))
+        shift_y = max(0, -min(box[1] for box in expansion_bounds))
+        pw = max(pw, max(box[2] for box in expansion_bounds))+shift_x
+        ph = max(ph, max(box[3] for box in expansion_bounds))+shift_y
+        if s["AllowOversizeOutput"] is not True and max(pw, ph) > OUTPUT_SIZE_CONFIRMATION_THRESHOLD_MM*MM + 1e-8:
+            raise OversizeOutputError("후가공 여유를 포함한 출력 크기가 20,000mm를 초과합니다.")
+        page.mediabox = RectangleObject([0, 0, pw, ph])
+        page.cropbox = RectangleObject([0, 0, pw, ph])
+        page.bleedbox = RectangleObject([0, 0, pw, ph])
+    # Compare with the final page in the same coordinates as the artwork paths.
+    page_left, page_bottom, page_right, page_top = -shift_x, -shift_y, pw-shift_x, ph-shift_y
+    pole_instructions = []
+    for pole, (pole_left, pole_bottom, pole_right, pole_top) in pole_guides:
+        stroke = pole["LineThicknessMm"]*MM
+        design_color = process_color(pole["LineColor"])
+        if pole["MakeDesignLine"]:
+            pole_instructions.append(stroke_rectangle(artwork_rect, stroke, design_color))
+        slit_color = process_color(pole["SlitColor"]) if pole["SlitColor"] else None
+        edges = (
+            ("LeftMm", pole_left, page_left, (pole_left, image_y0, pole_left, image_y1)),
+            ("RightMm", pole_right, page_right, (pole_right, image_y0, pole_right, image_y1)),
+            ("BottomMm", pole_bottom, page_bottom, (image_x0, pole_bottom, image_x1, pole_bottom)),
+            ("TopMm", pole_top, page_top, (image_x0, pole_top, image_x1, pole_top)),
+        )
+        paths_by_color = {}
+        for side, position, page_edge, (x0, y0, x1, y1) in edges:
+            if side not in pole:
+                continue
+            color = slit_color or ("0 0 0 1 K" if abs(position-page_edge) <= 1e-7 else design_color)
+            paths_by_color.setdefault(color, []).append(f"{x0:.8f} {y0:.8f} m {x1:.8f} {y1:.8f} l")
+        for color, paths in paths_by_color.items():
+            path = " ".join(paths)
+            pole_instructions.append(f"q 0 J {white_name} gs {color} {stroke:.10f} w {path} S Q")
+    instructions[pole_insert_at:pole_insert_at] = pole_instructions
+    tl, tb, tr, tt = trim_bounds
+    # A cropped design may extend beyond the physical sheet.
+    trim = [max(0, tl+shift_x), max(0, tb+shift_y), min(pw, tr+shift_x), min(ph, tt+shift_y)]
+    if trim[0] >= trim[2] or trim[1] >= trim[3]:
+        trim = [0, 0, pw, ph]
+    page.trimbox = RectangleObject(trim)
     content = DecodedStreamObject()
-    content.set_data(main_content + ("\n".join(instructions) + "\n").encode("ascii"))
+    content_data = main_content + ("\n".join(instructions) + "\n").encode("ascii")
+    if shift_x or shift_y:
+        # Moving the page origin shifts artwork and all other finishing marks together.
+        content_data = f"q 1 0 0 1 {shift_x:.8f} {shift_y:.8f} cm\n".encode("ascii") + content_data + b"Q\n"
+    content.set_data(content_data)
     page[NameObject("/Contents")] = writer._add_object(content)
     rip_scale = s["OutputRipScale"]
     if rip_scale != 1:
@@ -967,6 +1271,9 @@ def generate_pdf(reader, page_index, region, destination, settings=None, writer=
             + (f" / 상하각목 여분 각 {s['WoodTopBottomExtraMm']:g}mm" if s["MakeWoodTopBottom"] else "")
             + (f" / 사방줄미싱 {len(s['RopeSewPasses'])}건" if s["RopeSewPasses"] else "")
             + (f" / 사방시접미싱 {len(s['HemSewPasses'])}건" if s["HemSewPasses"] else "")
+            + (f" / 밴드미싱 {len(s['BandSewPasses'])}건" if s["BandSewPasses"] else "")
+            + (f" / 봉미싱 {len(s['PoleSewPasses'])}건" if s["PoleSewPasses"] else "")
+            + (f" / 끈고리미싱 {loop_count}개" if loop_count else "")
             + f" / 타공 {'십자마크' if s['HoleMarkKind'] == 'CROSS' else '점'} {len(marks)}개", "Scale": factor, "FitMode": s["FitMode"].lower(), "PageCount": 1,
             "OutputWidthMm": pdf_width, "OutputHeightMm": pdf_height, "OutputRipScale": rip_scale, "MarkCount": len(marks)}
 
@@ -1009,21 +1316,115 @@ def generate_pages(source, reader, details, destination, settings):
             "Recipe": f"{len(results)}페이지 / " + results[0]["Recipe"]}
 
 
+def save_reduced_pdf(source, destination):
+    with source.open("rb") as stream, PdfReader(stream) as reader:
+        if reader.is_encrypted or not reader.pages:
+            raise ValueError("암호화되었거나 페이지가 없는 PDF는 저장할 수 없습니다.")
+        writer = PdfWriter(clone_from=reader)
+        for page in writer.pages:
+            # Scale the existing PDF page and its boxes together, preserving print resources and finishing paths.
+            page.scale_by(.1)
+            page.compress_content_streams()
+        first_page = writer.pages[0]
+        width = float(first_page.mediabox.width)*first_page.user_unit/MM
+        height = float(first_page.mediabox.height)*first_page.user_unit/MM
+        metadata = reader.metadata or {}
+        try:
+            source_rip_scale = float(metadata.get("/PineTreeRipScale", 1))
+        except (ValueError, TypeError):
+            source_rip_scale = 1
+        if not math.isfinite(source_rip_scale) or source_rip_scale < 1:
+            source_rip_scale = 1
+        # The ratio is relative to the opened PDF, including PDFs already delivered at a reduced scale.
+        rip_scale = source_rip_scale*10
+        writer.add_metadata({"/PineTreeRipScale": f"{rip_scale:g}"})
+        if str(metadata.get("/Title", "")).startswith("PineTree output - "):
+            writer.add_metadata({"/Title": f"PineTree output - {width:g}x{height:g}mm"})
+        with measure("pdf_write"):
+            writer.write(destination)
+        with PdfReader(destination) as check:
+            if len(check.pages) != len(reader.pages):
+                raise ValueError("저장한 PDF의 페이지 수 검증에 실패했습니다.")
+        return {"OutputPath": str(destination), "PageCount": len(writer.pages),
+                "OutputWidthMm": width, "OutputHeightMm": height, "OutputRipScale": rip_scale}
+
+
+def resize_image(source, destination, sx, sy):
+    with Image.open(source) as original:
+        expected_format = "PNG" if source.suffix.lower() == ".png" else "JPEG"
+        if original.format != expected_format:
+            raise ValueError(f"확장자와 이미지 형식이 다릅니다. {expected_format} 파일을 선택해주세요.")
+        if getattr(original, "is_animated", False):
+            raise ValueError("애니메이션 이미지의 크기 조정은 지원하지 않습니다.")
+        orientation = original.getexif().get(274, 1)
+        image = ImageOps.exif_transpose(original)
+        dimensions = (image.width * sx, image.height * sy)
+        if any(not math.isfinite(size) for size in dimensions):
+            raise ValueError("조정한 이미지의 크기가 너무 큽니다. 크기를 줄여주세요.")
+        width, height = (max(1, math.floor(size + 0.5)) for size in dimensions)
+        if Image.MAX_IMAGE_PIXELS is not None and width * height > Image.MAX_IMAGE_PIXELS:
+            raise ValueError("조정한 이미지의 픽셀 수가 너무 많습니다. 크기를 줄여주세요.")
+        options = {key: image.info[key] for key in ("dpi", "icc_profile", "exif") if key in image.info}
+        if orientation in (5, 6, 7, 8) and "dpi" in options:
+            options["dpi"] = options["dpi"][::-1]
+        if "transparency" in image.info:
+            image = image.convert("RGBA")
+        elif image.mode == "P":
+            image = image.convert("RGB")
+        elif image.mode == "1":
+            image = image.convert("L")
+        if expected_format == "JPEG":
+            options.update(quality=95, subsampling=0)
+        resized = image.resize((width, height), Image.Resampling.LANCZOS)
+        resized.save(destination, expected_format, **options)
+    return {"OutputPath": str(destination), "PixelWidth": width, "PixelHeight": height, "PageCount": 1}
+
+
+def resize_source(source, destination, work, request):
+    settings = request.get("Settings") or {}
+    sx, sy = (float(settings.get(key, 0)) for key in ("ScaleX", "ScaleY"))
+    if any(not math.isfinite(scale) or scale <= 0 for scale in (sx, sy)):
+        raise ValueError("크기 조정 비율은 0보다 큰 유한한 숫자여야 합니다.")
+    if source.suffix.lower() in (".png", ".jpg", ".jpeg"):
+        return resize_image(source, destination, sx, sy)
+
+    reader, _, _ = open_document(source, work, request)
+    regions = [source_region(page, source.suffix.lower() == ".ai")[0] for page in reader.pages]
+    # The embedded Illustrator editing data and thumbnails still describe the original artwork.
+    for obj in (reader.root_object, *reader.pages):
+        if "/PieceInfo" in obj and isinstance(obj["/PieceInfo"], DictionaryObject):
+            obj["/PieceInfo"].pop("/Illustrator", None)
+    writer = PdfWriter(clone_from=reader)
+    for page, region in zip(writer.pages, regions):
+        # Keep Illustrator's recognized design area when the derivative becomes a PDF.
+        page.pop("/Thumb", None)
+        page.cropbox = RectangleObject(region)
+        page.scale(sx, sy)
+        page.compress_content_streams()
+    writer.write(destination)
+    return {"OutputPath": str(destination), "PageCount": len(writer.pages)}
+
+
 def execute(request):
     source = Path(request["SourcePath"]).resolve()
+    operation = request["Operation"]
     with source_stream_limit(source), tempfile.TemporaryDirectory(prefix="pinetree_pdf_", dir=request.get("WorkDirectory")) as folder:
+        if operation != "inspect":
+            destination = Path(request["OutputPath"]).resolve()
+            if destination == source or (destination.exists() and os.path.samefile(source, destination)):
+                raise ValueError("원본파일을 덮어쓸 수 없습니다. 다른 저장 경로를 선택해주세요.")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+        if operation == "scale_down":
+            return save_reduced_pdf(source, destination)
         work = Path(folder)
+        if operation == "resize":
+            return resize_source(source, destination, work, request)
         with measure("source_analysis"):
             reader, normalized, details = open_document(source, work, request)
             index = int(request.get("PageIndex", 0))
             info = inspect_file(source, reader, details, index)
-        operation = request["Operation"]
         if operation == "inspect":
             return info
-        destination = Path(request["OutputPath"]).resolve()
-        if destination == source or (destination.exists() and os.path.samefile(source, destination)):
-            raise ValueError("원본파일을 덮어쓸 수 없습니다. 다른 저장 경로를 선택해주세요.")
-        destination.parent.mkdir(parents=True, exist_ok=True)
         if operation == "preview":
             with measure("preview_render"):
                 render_preview(normalized, reader.pages[index], info["Region"], destination,
@@ -1054,6 +1455,8 @@ def main():
     try:
         request = json.loads(request_path.read_text(encoding="utf-8-sig"))
         response = {"Success": True, **execute(request)}
+    except OversizeOutputError as error:
+        response = {"Success": False, "Error": str(error), "ErrorCode": "OVERSIZE_OUTPUT"}
     except Exception as error:
         traceback.print_exc(file=sys.stderr)
         response = {"Success": False, "Error": str(error)}

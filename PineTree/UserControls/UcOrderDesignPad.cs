@@ -2,13 +2,17 @@
 using PineTree.Classes;
 using PineTree.UserControlsOrder;
 using PineTree.Dialogs;
+using PineTree.PdfEngine;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System;
 using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace PineTree.UserControls
@@ -18,6 +22,9 @@ namespace PineTree.UserControls
         private DialogMode m_DialogMode = DialogMode.New;
         private long m_orderId = -1;
         private bool m_isInitializing;
+        private bool m_orderCombosPending;
+        private bool m_loadingOrderCombos;
+        private Task<DataTable> m_prefetchedOrderCombos;
         private Dictionary<string, decimal> m_deliveryFees;
         private bool m_isSaving;
         private bool m_isLoadingOrderItems;
@@ -33,6 +40,7 @@ namespace PineTree.UserControls
         private Dictionary<string, DataRow> m_materialRows;
         private OrderSourceDocument m_sourceDocument;
         private OrderSourcePreview m_sourcePreview;
+        private CancellationTokenSource m_sourceResize;
         private bool m_loadingProductSelection;
         private int m_priceCategoryRequestVersion;
         private int m_categoryRequestVersion;
@@ -45,7 +53,21 @@ namespace PineTree.UserControls
         public bool OrderFound { get; private set; } = true;
         internal bool IsSavingOrder => m_isSaving;
 
-        public UcOrderDesignPad()
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= 0x02000000;
+
+
+                return cp;
+            }
+        }
+
+        public UcOrderDesignPad() : this(loadOrderCombosOnDisplay: false) { }
+
+        internal UcOrderDesignPad(bool loadOrderCombosOnDisplay, Task<DataTable> prefetchedOrderCombos = null)
         {
             InitializeComponent();
             ApplyDesignPadVisualStyle();
@@ -54,10 +76,20 @@ namespace PineTree.UserControls
             InitOrderItemTable();
             InitOrderEditor();
             InitPreviewEvent();
-            InitOrderCombos();
+            if (loadOrderCombosOnDisplay)
+            {
+                m_orderCombosPending = true;
+                m_prefetchedOrderCombos = prefetchedOrderCombos;
+                SetOrderComboActionsEnabled(false);
+                VisibleChanged += OrderCombos_VisibleChanged;
+            }
+            else
+            {
+                InitOrderCombos();
+            }
 
             dtmOrder.Value = dtmDelivery.Value = DateTime.Today;
-            m_initialDraftInputs = CaptureDraftInputs();
+            CaptureCleanDraft();
         }
 
         public UcOrderDesignPad(long seqNo)
@@ -75,7 +107,7 @@ namespace PineTree.UserControls
             inputGroupHeader1.Text = "주문 수정";
             m_DialogMode = DialogMode.Edit;
             LoadOrder();
-            m_initialDraftInputs = CaptureDraftInputs();
+            CaptureCleanDraft();
         }
 
         private void ApplyDesignPadVisualStyle()
@@ -113,7 +145,7 @@ namespace PineTree.UserControls
                 OrderFound = true;
                 m_sSelectedCustCode = null;
                 m_productionStatus = OrderProductionStatusHelper.ToDbText(OrderProductionStatus.New);
-                inputGroupHeader1.Text = "주문 등록";
+                if (!m_orderCombosPending) inputGroupHeader1.Text = "주문 등록";
                 tbOrderNo.Text = "저장 시 자동 할당됩니다";
                 tbOrderName.Text = string.Empty;
                 tbCustName.Text = tbCustCode.Text = tbRemark.Text = tbSpec.Text = string.Empty;
@@ -132,25 +164,78 @@ namespace PineTree.UserControls
             ResetOrderPricing();
             UpdateOrderItemTotals();
             UpdateSelectedOrderEditor();
-            m_initialDraftInputs = CaptureDraftInputs();
+            CaptureCleanDraft();
         }
 
         private void InitOrderCombos()
         {
+            using (DataTable items = CommonCodeRepository.GetOrderEntryItems())
+                LoadOrderCombos(items);
+            ApplySelectedDeliveryFee();
+        }
+
+        private async void OrderCombos_VisibleChanged(object sender, EventArgs e)
+        {
+            if (Visible) await PrepareOrderCombosAsync();
+        }
+
+        private async Task PrepareOrderCombosAsync()
+        {
+            if (!m_orderCombosPending || m_loadingOrderCombos) return;
+
+            m_loadingOrderCombos = true;
+            inputGroupHeader1.Text = "주문 등록 · 주문채널과 배송방법 불러오는 중…";
+            inputGroupHeader1.ToolTipText = string.Empty;
+            try
+            {
+                Task<DataTable> prefetched = m_prefetchedOrderCombos;
+                m_prefetchedOrderCombos = null;
+                DataTable items = prefetched == null ? null : await prefetched;
+                if (items == null && !IsDisposed && !Disposing)
+                    items = await Task.Run(CommonCodeRepository.GetOrderEntryItems);
+                using (items)
+                {
+                    if (IsDisposed || Disposing) return;
+                    LoadOrderCombos(items);
+                }
+
+                inputGroupHeader1.Text = "주문 등록";
+                SetOrderComboActionsEnabled(true);
+                ApplySelectedDeliveryFee();
+                m_initialOrderComboInputs = CaptureOrderComboInputs();
+                m_orderCombosPending = false;
+                VisibleChanged -= OrderCombos_VisibleChanged;
+            }
+            catch (Exception ex)
+            {
+                if (IsDisposed || Disposing) return;
+                inputGroupHeader1.Text = "주문 등록 · 조회 실패 (디자인 모드 재진입 시 재시도)";
+                inputGroupHeader1.ToolTipText = ex.Message;
+            }
+            finally
+            {
+                m_loadingOrderCombos = false;
+            }
+        }
+
+        private void SetOrderComboActionsEnabled(bool enabled)
+        {
+            cbChannel.Enabled = cbDeliveryType.Enabled = tbDeliveryFee.Enabled = enabled;
+            inputButton1.Enabled = btnSave.Enabled = btnWorkOrder.Enabled = enabled;
+        }
+
+        private void LoadOrderCombos(DataTable items)
+        {
             m_isInitializing = true;
             try
             {
-                using (DataTable items = CommonCodeRepository.GetOrderEntryItems())
-                {
-                    LoadTextCombo(cbChannel, items.Select("GroupName = '주문채널'", "SeqNo"));
-                    LoadTextCombo(cbDeliveryType, items.Select("GroupName = '배송방법'", "SeqNo"));
-                }
+                LoadTextCombo(cbChannel, items.Select("GroupName = '주문채널'", "SeqNo"));
+                LoadTextCombo(cbDeliveryType, items.Select("GroupName = '배송방법'", "SeqNo"));
             }
             finally
             {
                 m_isInitializing = false;
             }
-            ApplySelectedDeliveryFee();
         }
 
         private void LoadTextCombo(C1.Win.C1InputPanel.InputComboBox comboBox, DataRow[] source)
@@ -205,6 +290,7 @@ namespace PineTree.UserControls
             btn90CW.Click += delegate { TransformCurrentSource(90, false); };
             btn90CCW.Click += delegate { TransformCurrentSource(-90, false); };
             btnFlip.Click += delegate { TransformCurrentSource(0, true); };
+            btnResize.Click += ResizeCurrentSource;
             UpdateSourceTransformButtons();
             btnSave.Click += btnSave_Click;
             btnWorkOrder.Click += btnWorkOrder_Click;
@@ -249,7 +335,10 @@ namespace PineTree.UserControls
             m_sourceDocument = new OrderSourceDocument();
             m_sourcePreview = new OrderSourcePreview(panelPreview, pictureBox1, panelCanvas, tbFileInfo);
             m_sourcePreview.Bind(m_sourceDocument);
-            m_sourceDocument.Changed += delegate { UpdateSourceTransformButtons(); };
+            m_sourceDocument.Changed += delegate {
+                UpdateSourceTransformButtons();
+                UpdateOrderPriceSummary(false);
+            };
             cbCategory.DropDownStyle = C1.Win.C1InputPanel.InputComboBoxStyle.DropDownList;
             cbCategoryName.DropDownStyle = C1.Win.C1InputPanel.InputComboBoxStyle.DropDownList;
             cbItem.DropDownStyle = C1.Win.C1InputPanel.InputComboBoxStyle.DropDownList;
@@ -274,6 +363,7 @@ namespace PineTree.UserControls
                 ++m_priceCategoryRequestVersion;
                 ++m_categoryRequestVersion;
                 ++m_itemRequestVersion;
+                m_sourceResize?.Cancel();
                 m_sourcePreview.Dispose();
                 DisposeOrderEditors();
                 m_sourceDocument.Dispose();
@@ -332,6 +422,135 @@ namespace PineTree.UserControls
             bool ready = editor != null && m_sourceDocument != null && m_sourceDocument.CurrentImage != null
                 && !editor.IsProcessing && !m_sourceDocument.OutputBusy && !m_sourceDocument.IsPreviewBusy;
             btn90CW.Enabled = btn90CCW.Enabled = btnFlip.Enabled = ready;
+            btnResize.Enabled = CanResizeSource();
+        }
+
+        private bool CanResizeSource()
+        {
+            return m_sourceResize == null && m_sourceDocument != null && !m_sourceDocument.UseSavedPreviewsOnly
+                && !m_sourceDocument.OutputBusy && !m_sourceDocument.IsPreviewBusy
+                && m_sourceDocument.CurrentImage != null && HasResizeDetails(m_sourceDocument.CurrentPage?.Details)
+                && File.Exists(m_sourceDocument.FilePath);
+        }
+
+        // Keep the embedded PDF engine out of the JIT path for an empty design pad.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool HasResizeDetails(object details)
+        {
+            return details is OrderDocumentResult;
+        }
+
+        private async void ResizeCurrentSource(object sender, EventArgs e)
+        {
+            if (!CanResizeSource()) return;
+            var document = m_sourceDocument;
+            var info = (OrderDocumentResult)document.CurrentPage.Details;
+            string source = document.FilePath;
+            string reference = document.ResizeOriginalPath ?? document.ReferencePath ?? source;
+            int page = document.WorkingPage;
+            int revision = document.Revision;
+            bool usePixels = info.PixelWidth > 0 && info.PixelHeight > 0;
+            string extension = usePixels ? Path.GetExtension(source).ToLowerInvariant() : ".pdf";
+            bool wasEnabled = Enabled;
+            bool wasWaitCursor = UseWaitCursor;
+            bool applied = false;
+            try
+            {
+                using (var resize = new DialogResize(usePixels ? info.PixelWidth : info.SourceWidthMm * info.SourceUserUnit,
+                    usePixels ? info.PixelHeight : info.SourceHeightMm * info.SourceUserUnit, usePixels, document.PageCount))
+                {
+                    if (resize.ShowDialog(this) != DialogResult.OK || revision != document.Revision
+                        || page != document.WorkingPage || !CanResizeSource()) return;
+                    m_sourceResize = new CancellationTokenSource();
+                    Enabled = false;
+                    UseWaitCursor = true;
+                    string workingName = Path.GetFileNameWithoutExtension(reference) + "_크기조정" + extension;
+                    string workingPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "PineTree", "ResizedOrderSources", Guid.NewGuid().ToString("N"), workingName);
+                    applied = await document.ResizeWorkingSourceAsync(workingPath, resize.ScaleX, resize.ScaleY, m_sourceResize.Token);
+                }
+
+                if (IsDisposed || Disposing) return;
+                Enabled = wasEnabled;
+                UseWaitCursor = wasWaitCursor;
+                if (!applied)
+                {
+                    MessageBox.Show(this, "크기를 조정한 파일을 주문 미리보기에 불러오지 못했습니다.", "원본 크기조정",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                string savedPath = await OfferResizedCopyAsync(document, reference, m_sourceResize.Token);
+                if (savedPath != null && !IsDisposed && !Disposing)
+                {
+                    Enabled = wasEnabled;
+                    UseWaitCursor = wasWaitCursor;
+                    MessageBox.Show(this, "변경된 파일을 저장했습니다." + Environment.NewLine + savedPath,
+                        "원본 크기조정", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                if (!IsDisposed && !Disposing)
+                {
+                    string message = applied ? "별도 파일을 저장하지 못했습니다." + Environment.NewLine + ex.Message : ex.Message;
+                    MessageBox.Show(this, message, "원본 크기조정", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            finally
+            {
+                if (m_sourceResize != null)
+                {
+                    m_sourceResize.Dispose();
+                    m_sourceResize = null;
+                    if (!IsDisposed && !Disposing)
+                    {
+                        UseWaitCursor = wasWaitCursor;
+                        Enabled = wasEnabled;
+                        UpdateSourceTransformButtons();
+                    }
+                }
+            }
+        }
+
+        private async Task<string> OfferResizedCopyAsync(OrderSourceDocument document, string original, CancellationToken token)
+        {
+            const string title = "원본 크기조정";
+            string source = document.FilePath;
+            int revision = document.Revision;
+            if (MessageBox.Show(this, "원본 크기 조정을 완료했습니다.\r\n\r\n변경된 내용을 다른 이름으로 저장할까요?",
+                title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return null;
+
+            string extension = Path.GetExtension(source);
+            using (var save = new SaveFileDialog
+            {
+                Title = "크기를 조정한 원본 저장",
+                Filter = extension.Substring(1).ToUpperInvariant() + " 파일|*" + extension,
+                DefaultExt = extension.Substring(1),
+                RestoreDirectory = true,
+                FileName = Path.GetFileName(source)
+            })
+            {
+                save.FileOk += delegate(object sender, System.ComponentModel.CancelEventArgs e)
+                {
+                    string destination = Path.GetFullPath(save.FileName);
+                    if (string.Equals(destination, Path.GetFullPath(original), StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(destination, Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase))
+                    {
+                        e.Cancel = true;
+                        MessageBox.Show(this, "원본파일과 다른 이름으로 저장해주세요.", title,
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                };
+                if (save.ShowDialog(this) != DialogResult.OK || revision != document.Revision) return null;
+                Enabled = false;
+                UseWaitCursor = true;
+                document.OutputBusy = true;
+                try { return await OrderDocumentService.SaveCopyAsync(source, save.FileName, token); }
+                finally { document.OutputBusy = false; }
+            }
         }
 
         private void UpdateSourceTransformPreview()
@@ -403,7 +622,7 @@ namespace PineTree.UserControls
                 if (IsDisposed || Disposing || version != m_priceCategoryRequestVersion) return;
                 if (!equipmentId.HasValue)
                     throw new InvalidOperationException("선택한 장비가 활성 장비 목록에 등록되어 있지 않습니다: " + equipmentName);
-                using (DataTable categories = await Task.Run(() => PriceItemRepository.GetPriceCategories(equipmentId)))
+                using (DataTable categories = await Task.Run(() => PriceItemRepository.GetDesignPadPriceCategories(equipmentId.Value)))
                 {
                     if (IsDisposed || Disposing || version != m_priceCategoryRequestVersion) return;
                     m_selectedEquipmentId = equipmentId;
@@ -437,7 +656,7 @@ namespace PineTree.UserControls
             if (!equipmentId.HasValue || string.IsNullOrEmpty(priceCategory)) return;
             try
             {
-                using (DataTable categories = await Task.Run(() => PriceItemRepository.GetCategoryNames(priceCategory, equipmentId)))
+                using (DataTable categories = await Task.Run(() => PriceItemRepository.GetDesignPadCategoryNames(priceCategory, equipmentId.Value)))
                 {
                     if (IsDisposed || Disposing || version != m_categoryRequestVersion) return;
                     BindProductCombo(cbCategoryName, categories, "CategoryName");
@@ -462,7 +681,7 @@ namespace PineTree.UserControls
             if (!equipmentId.HasValue || string.IsNullOrEmpty(priceCategory) || string.IsNullOrEmpty(categoryName)) return;
             try
             {
-                using (DataTable items = await Task.Run(() => PriceItemRepository.GetPriceItemNames(priceCategory, categoryName, equipmentId)))
+                using (DataTable items = await Task.Run(() => PriceItemRepository.GetDesignPadPriceItemNames(priceCategory, categoryName, equipmentId.Value)))
                 {
                     if (IsDisposed || Disposing || version != m_itemRequestVersion) return;
                     BindProductCombo(cbItem, items, "PriceItemName");
@@ -1183,6 +1402,7 @@ namespace PineTree.UserControls
                 var order = CreateOrderSaveData();
                 order.PreviewSnapshotJson = snapshot == null ? null : snapshot.ToJson();
                 m_orderId = OrderRepository.SaveOrderWithIdentifiers(order, out string newOrderNo, out List<long> itemIds);
+                document.KeepWorkingResize();
                 m_savedSourcePreview = snapshot;
                 if (keepEditing) ApplySavedOrderIdentifiers(newOrderNo, itemIds);
             }

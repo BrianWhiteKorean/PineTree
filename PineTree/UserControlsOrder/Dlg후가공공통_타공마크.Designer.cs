@@ -50,9 +50,9 @@ namespace PineTree.UserControlsOrder
             this.cbDeployType = new C1.Win.C1InputPanel.InputComboBox();
             this.inputOption1 = new C1.Win.C1InputPanel.InputOption();
             this.inputOption2 = new C1.Win.C1InputPanel.InputOption();
+            this.inputOption5 = new C1.Win.C1InputPanel.InputOption();
             this.btnAdd = new C1.Win.C1InputPanel.InputButton();
             this.btnRemove = new C1.Win.C1InputPanel.InputButton();
-            this.inputOption5 = new C1.Win.C1InputPanel.InputOption();
             ((System.ComponentModel.ISupportInitialize)(this.c1SplitContainer1)).BeginInit();
             this.c1SplitContainer1.SuspendLayout();
             this.c1SplitterPanel1.SuspendLayout();
@@ -240,7 +240,7 @@ namespace PineTree.UserControlsOrder
             this.cbDeployType.Items.Add(this.inputOption5);
             this.cbDeployType.Name = "cbDeployType";
             this.cbDeployType.Padding = new System.Windows.Forms.Padding(0, 15, 0, 0);
-            this.cbDeployType.Width = 153;
+            this.cbDeployType.Width = 214;
             // 
             // inputOption1
             // 
@@ -251,6 +251,11 @@ namespace PineTree.UserControlsOrder
             // 
             this.inputOption2.Name = "inputOption2";
             this.inputOption2.Text = "요청 간격별 타공 (상단, 하단)";
+            // 
+            // inputOption5
+            // 
+            this.inputOption5.Name = "inputOption5";
+            this.inputOption5.Text = "요청 간격별 타공 (좌, 우)";
             // 
             // btnAdd
             // 
@@ -266,11 +271,6 @@ namespace PineTree.UserControlsOrder
             this.btnRemove.Name = "btnRemove";
             this.btnRemove.Padding = new System.Windows.Forms.Padding(0, 15, 0, 0);
             this.btnRemove.Text = "삭제";
-            // 
-            // inputOption5
-            // 
-            this.inputOption5.Name = "inputOption5";
-            this.inputOption5.Text = "요청 간격별 타공 (좌, 우)";
             // 
             // Dlg후가공공통_타공마크
             // 

@@ -172,7 +172,7 @@ namespace PineTree.Dialogs
             tbHoleSpacing.Enabled = marks && spacing;
             try
             {
-                settings.Validate();
+                settings.ValidateInput();
                 tbHoleCount.Value = settings.GetMarkCount();
                 _pdfSummary.Text = string.Format("단위 mm · 출력 {0:0.###} × {1:0.###} · 타공마크 {2}개 · 원본 첫 페이지",
                     settings.TargetWidthMm + settings.EdgeLeftMm + settings.EdgeRightMm,
@@ -260,7 +260,7 @@ namespace PineTree.Dialogs
             if (_generating || _sourceDetails == null) return;
             string source = tbSourceFile.Text;
             PdfGenerationSettings settings;
-            try { settings = ReadPdfGenerationSettings(); settings.Validate(); }
+            try { settings = ReadPdfGenerationSettings(); settings.ValidateInput(); }
             catch (ArgumentException ex)
             {
                 MessageBox.Show(this, ex.Message, "PDF 생성 조건", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -297,13 +297,13 @@ namespace PineTree.Dialogs
         private async Task<OrderDocumentResult> GeneratePdfToPathAsync(string output, PdfGenerationSettings settings)
         {
             if (_generating) throw new InvalidOperationException("PDF 생성 중입니다.");
-            settings.Validate();
+            settings.ValidateInput();
             _generating = true;
             btnGenerate.Text = "생성 중…";
             UpdateDocumentButtons();
             try
             {
-                var result = await OrderDocumentService.GenerateAsync(tbSourceFile.Text, output, settings, _documentLifetime.Token);
+                var result = await DialogDocumentPreview.GenerateOutputAsync(this, tbSourceFile.Text, output, settings, _documentLifetime.Token);
                 if (!IsDisposed) inputTextBox2.Text = result.OutputPath;
                 return result;
             }

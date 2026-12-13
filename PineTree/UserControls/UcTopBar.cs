@@ -23,6 +23,7 @@ namespace PineTree.UserControls
         private TextBox _searchInputBox;
         private DateTime _selectedDate = DateTime.Today;
         private ToolStripDropDown _calendarDropDown;
+        private MonthCalendar _calendar;
 
         public event EventHandler SelectedDateChanged;
 
@@ -318,68 +319,47 @@ namespace PineTree.UserControls
 
         private void ShowCalendarDropDown()
         {
-            if (_calendarDropDown != null)
+            if (_calendarDropDown == null)
             {
-                CloseCalendarDropDown();
+                _calendar = new MonthCalendar { MaxSelectionCount = 1 };
+                _calendar.DateSelected += Calendar_DateSelected;
+
+                var host = new ToolStripControlHost(_calendar)
+                {
+                    Margin = Padding.Empty,
+                    Padding = Padding.Empty
+                };
+                _calendarDropDown = new ToolStripDropDown { Padding = Padding.Empty };
+                _calendarDropDown.Items.Add(host);
             }
 
-            MonthCalendar calendar = new MonthCalendar();
-            calendar.MaxSelectionCount = 1;
-            calendar.SelectionStart = _selectedDate;
-            calendar.SelectionEnd = _selectedDate;
-            calendar.DateSelected += Calendar_DateSelected;
-
-            ToolStripControlHost host = new ToolStripControlHost(calendar);
-            host.Margin = Padding.Empty;
-            host.Padding = Padding.Empty;
-
-            _calendarDropDown = new ToolStripDropDown();
-            _calendarDropDown.Padding = Padding.Empty;
-            _calendarDropDown.Items.Add(host);
-            _calendarDropDown.Closed += CalendarDropDown_Closed;
-            _calendarDropDown.Show(_calendarButton, new Point(_calendarButton.Width - calendar.Width, _calendarButton.Height + 4));
+            _calendar.SetDate(_selectedDate);
+            _calendarDropDown.Show(_calendarButton, new Point(_calendarButton.Width - _calendar.Width, _calendarButton.Height + 4));
         }
 
         private void Calendar_DateSelected(object sender, DateRangeEventArgs e)
         {
             SetSelectedDate(e.Start);
-            CloseCalendarDropDown();
+            _calendarDropDown.Close();
             OnSelectedDateChanged();
         }
 
-        private void CalendarDropDown_Closed(object sender, ToolStripDropDownClosedEventArgs e)
+        protected override void OnVisibleChanged(EventArgs e)
         {
-            ToolStripDropDown dropDown = sender as ToolStripDropDown;
-            if (dropDown == null)
-            {
-                return;
-            }
-
-            if (_calendarDropDown == dropDown)
-            {
-                _calendarDropDown = null;
-            }
-
-            dropDown.Closed -= CalendarDropDown_Closed;
-            dropDown.Dispose();
+            if (!Visible) _calendarDropDown?.Close();
+            base.OnVisibleChanged(e);
         }
 
-        private void CloseCalendarDropDown()
+        protected override void Dispose(bool disposing)
         {
-            if (_calendarDropDown == null)
+            if (disposing && _calendarDropDown != null)
             {
-                return;
-            }
-
-            ToolStripDropDown dropDown = _calendarDropDown;
-            _calendarDropDown = null;
-            dropDown.Closed -= CalendarDropDown_Closed;
-
-            if (!dropDown.IsDisposed)
-            {
-                dropDown.Close();
+                var dropDown = _calendarDropDown;
+                _calendarDropDown = null;
+                _calendar = null;
                 dropDown.Dispose();
             }
+            base.Dispose(disposing);
         }
 
         private void OnSelectedDateChanged()

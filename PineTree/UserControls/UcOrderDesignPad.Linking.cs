@@ -74,9 +74,9 @@ namespace PineTree.UserControls
         {
             dtmOrder.Enabled = dtmDelivery.Enabled = !locked;
             tbCustName.Enabled = tbCustCode.Enabled = btnCustList.Enabled = !locked;
-            cbChannel.Enabled = cbDeliveryType.Enabled = tbDeliveryFee.Enabled = !locked;
+            cbChannel.Enabled = cbDeliveryType.Enabled = tbDeliveryFee.Enabled = !locked && !m_orderCombosPending;
             tbRemark.Enabled = true;
-            inputButton1.Enabled = m_DialogMode == DialogMode.New;
+            inputButton1.Enabled = m_DialogMode == DialogMode.New && !m_orderCombosPending;
         }
     }
 }

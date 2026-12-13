@@ -1,15 +1,23 @@
 ﻿using System.Windows.Forms;
 using PineTree.Classes;
+using PineTree.PdfEngine;
 
 namespace PineTree.UserControlsOrder
 {
     public partial class Dlg후가공공통_재단선 : Form, IPostProcessDialog
     {
         public OrderPostProcessSetting Setting { get; private set; }
-        public Dlg후가공공통_재단선() : this(OrderPostProcessSetting.Create("CUT")) { }
+        public Dlg후가공공통_재단선() : this(CreateDefaultSetting()) { }
         public Dlg후가공공통_재단선(OrderPostProcessSetting setting) : this(setting, 0m) { }
         public Dlg후가공공통_재단선(OrderPostProcessSetting setting, decimal defaultInsetMm)
             : this(setting, defaultInsetMm, 1m) { }
+
+        internal static OrderPostProcessSetting CreateDefaultSetting()
+        {
+            var setting = OrderPostProcessSetting.Create("CUT");
+            setting.Parameters.LineWidthMm = (decimal)PdfGenerationSettings.ImageCutlineWidthMm;
+            return setting;
+        }
 
         public Dlg후가공공통_재단선(OrderPostProcessSetting setting, decimal defaultInsetMm, decimal sourceScaleDivisor)
         {
@@ -21,7 +29,8 @@ namespace PineTree.UserControlsOrder
             PostProcessDialogBinding.Select(cbSpot, colorModes, draft.Parameters.ColorMode);
             decimal lineWidthDivisor = draft.Parameters.FromSource ? 1m : sourceScaleDivisor;
             PostProcessDialogBinding.SourceNumber(tbLineWidth, draft.Parameters.LineWidthMm, lineWidthDivisor, 10);
-            tbLineWidth.ToolTipText = "선택한 원본 축척에서의 재단선 두께(mm).";
+            tbLineWidth.ReadOnly = draft.Parameters.FromSource;
+            tbLineWidth.ToolTipText = draft.Parameters.FromSource ? "원본에 포함된 재단선 두께입니다." : "현재 축척에서의 전달 PDF 재단선 두께(mm)입니다.";
             var inset = draft.Parameters.FromSource ? 0m : defaultInsetMm;
             var sides = new[] { tbTop, tbBottom, tbLeft, tbRight };
             var insets = new[] { draft.Parameters.CutInsetTopMm, draft.Parameters.CutInsetBottomMm,
@@ -31,7 +40,7 @@ namespace PineTree.UserControlsOrder
             {
                 var input = sides[i];
                 PostProcessDialogBinding.SourceNumber(input, insets[i] ?? inset, sourceScaleDivisor, minimum: minimumInsetMm);
-                input.ToolTipText = "원본 축척 기준 mm. 0이면 해당 방향의 재단선을 생략합니다. 음수는 이미지 경계에서 입력한 거리만큼 안쪽에 선을 그립니다.";
+                input.ToolTipText = "원본 축척 기준 mm. 양수는 이미지 경계 바깥쪽, 음수는 안쪽의 재단 여백입니다. 입력 위치의 선은 이미지 디자인선 표시 설정에 따라 그립니다.";
                 input.Enabled = !draft.Parameters.FromSource;
             }
             PostProcessDialogBinding.SourceNumber(tbAll, 0m, sourceScaleDivisor, minimum: minimumInsetMm);
@@ -43,7 +52,10 @@ namespace PineTree.UserControlsOrder
             };
             chkAll.CheckedChanged += applyAll;
             tbAll.ValueChanged += applyAll;
-            cbCutType.ToolTipText = "여백이 0이 아닌 방향마다 재단선을 생성합니다.";
+            cbCutType.ToolTipText = "이미지 경계 기준으로 재단 여백을 적용하며 입력 위치의 선은 이미지 디자인선 표시 설정에 따라 그립니다.";
+            chkImageBorder.Checked = draft.Parameters.ShowImageBorder;
+            chkImageBorder.Enabled = !draft.Parameters.FromSource;
+            chkImageBorder.ToolTipText = "입력한 여백 위치에 디자인선을 그립니다. 음수는 이미지 안쪽, 양수는 바깥쪽이며 이미지 경계에는 별도의 선을 추가하지 않습니다.";
             tbColorName.ToolTipText = "커팅용 별색 채널 이름. 고객사 샘플: thru";
             tbColorName.Text = draft.Parameters.SpotColorName;
             tbLineWidth.Enabled = cbSpot.Enabled = !draft.Parameters.FromSource;
@@ -54,11 +66,13 @@ namespace PineTree.UserControlsOrder
             PostProcessDialogBinding.Bind(this, btnOK, btnCancel, () => {
                 var value = draft.Copy();
                 value.Parameters.TypeCode = PostProcessDialogBinding.Selected(cbCutType, codes);
-                value.Parameters.LineWidthMm = PostProcessDialogBinding.Read(tbLineWidth) * lineWidthDivisor;
+                if (!draft.Parameters.FromSource)
+                    value.Parameters.LineWidthMm = PostProcessDialogBinding.Read(tbLineWidth) * lineWidthDivisor;
                 value.Parameters.CutInsetTopMm = PostProcessDialogBinding.Read(tbTop) * sourceScaleDivisor;
                 value.Parameters.CutInsetBottomMm = PostProcessDialogBinding.Read(tbBottom) * sourceScaleDivisor;
                 value.Parameters.CutInsetLeftMm = PostProcessDialogBinding.Read(tbLeft) * sourceScaleDivisor;
                 value.Parameters.CutInsetRightMm = PostProcessDialogBinding.Read(tbRight) * sourceScaleDivisor;
+                value.Parameters.ShowImageBorder = chkImageBorder.Checked;
                 value.Parameters.ColorMode = PostProcessDialogBinding.Selected(cbSpot, colorModes);
                 value.Parameters.SpotColorName = tbColorName.Text.Trim();
                 return value;

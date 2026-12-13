@@ -27,8 +27,9 @@ namespace PineTree.Dialogs
             m_updatingPricing = true;
             try
             {
-                foreach (var input in new[] { tbArea, tbUnitPrice, tbAmount, tbWorkSum, tbAccessory, tbTotalAmount })
+                foreach (var input in new[] { tbArea, tbAmount, tbWorkSum, tbAccessory, tbTotalAmount })
                     input.ReadOnly = true;
+                tbUnitPrice.ReadOnly = false;
                 foreach (var input in new[] { tbArea, tbUnitPrice, tbAmount, tbWorkSum, tbAccessory, tbTotalAmount, tbQty })
                 {
                     input.Culture = 1042;
@@ -43,6 +44,7 @@ namespace PineTree.Dialogs
                 }
                 tbQty.Value = 1m;
                 tbQty.ValueChanged += FooterQuantityChanged;
+                tbUnitPrice.ValueChanged += FooterUnitPriceChanged;
                 m_priceToolTip = new ToolTip();
                 Disposed += delegate { ++m_productPriceRequestVersion; m_priceToolTip.Dispose(); };
             }
@@ -135,6 +137,45 @@ namespace PineTree.Dialogs
             UpdateOrderPriceSummary(false);
         }
 
+        private void FooterUnitPriceChanged(object sender, EventArgs e)
+        {
+            if (m_updatingPricing || !m_pricingInitialized) return;
+            bool missing = tbUnitPrice.Value == null || tbUnitPrice.Value == DBNull.Value;
+            decimal price = missing ? 0m : Math.Max(0m, Math.Round(GetDecimal(tbUnitPrice.Value), 0, MidpointRounding.AwayFromZero));
+            if (m_DialogMode == DialogMode.Edit && !m_hasDesignPadState)
+            {
+                DataRow stored = GetAccessoryRow(FGrid1.Row);
+                var editor = m_orderEditor as IOrderItemEditor;
+                if (!missing && stored != null && editor != null)
+                {
+                    stored["UnitPrice"] = price;
+                    UpdateBannerOrderValues(stored, editor);
+                }
+                UpdateOrderPriceSummary(false);
+                return;
+            }
+            // Invalidate an in-flight catalog lookup so it cannot overwrite the entered price.
+            ++m_productPriceRequestVersion;
+            if (missing)
+            {
+                m_selectedProductPrice = null;
+                m_productPriceStatus = "단가를 입력해주세요.";
+            }
+            else
+            {
+                if (m_selectedProductPrice == null)
+                {
+                    var prices = new DataTable();
+                    prices.Columns.Add("CurrentUnitPrice", typeof(decimal));
+                    prices.Columns.Add("CustCode");
+                    m_selectedProductPrice = prices.Rows.Add(price, m_sSelectedCustCode);
+                }
+                else m_selectedProductPrice["CurrentUnitPrice"] = price;
+                m_productPriceStatus = "사용자 입력 단가 적용 · 단가표는 변경하지 않습니다.";
+            }
+            UpdateOrderPriceSummary(false);
+        }
+
         private void FooterQuantityChanged(object sender, EventArgs e)
         {
             if (m_updatingPricing) return;
@@ -159,7 +200,7 @@ namespace PineTree.Dialogs
                 if (stored == null)
                 {
                     m_updatingPricing = true;
-                    try { tbAccessory.Value = tbTotalAmount.Value = 0m; UpdateAutomaticSpecification(); }
+                    try { tbAccessory.Value = tbTotalAmount.Value = 0m; tbUnitPrice.Enabled = false; UpdateAutomaticSpecification(); }
                     finally { m_updatingPricing = false; }
                     return;
                 }
@@ -170,10 +211,11 @@ namespace PineTree.Dialogs
                         || !string.IsNullOrWhiteSpace(Convert.ToString(stored["RequestFilePath"]));
                     decimal area = hasEditorState ? GetDecimal(stored["WidthMm"]) * GetDecimal(stored["HeightMm"]) / 1000000m : 0;
                     decimal qty = hasEditorState ? GetDecimal(stored["Qty"]) : 0;
-                    tbArea.Value = area > 0 ? Math.Max(MinimumBillableArea, area) : 0;
+                    tbArea.Value = area > 0 ? Math.Max(MinimumBillableArea, area) * qty : 0;
                     tbQty.Value = qty;
                     UpdateAutomaticSpecification();
                     if (!hasEditorState || m_orderEditor == null) tbSpec.Text = Convert.ToString(stored["SpecText"]);
+                    tbUnitPrice.Enabled = hasEditorState && m_orderEditor is IOrderItemEditor;
                     tbUnitPrice.Value = hasEditorState ? stored["UnitPrice"] : DBNull.Value;
                     tbAmount.Value = qty > 0 ? (object)(GetDecimal(stored["SupplyAmount"]) / qty) : DBNull.Value;
                     tbWorkSum.Value = 0m;
@@ -189,14 +231,15 @@ namespace PineTree.Dialogs
             m_updatingPricing = true;
             try
             {
+                tbUnitPrice.Enabled = true;
                 var editor = m_orderEditor as IOrderItemEditor;
                 decimal area = editor == null ? 0m : editor.WidthMm * editor.HeightMm / 1000000m;
                 decimal quantity = Math.Max(0m, Math.Round(useEditorQuantity && editor != null ? editor.Quantity : GetDecimal(tbQty.Value), 0, MidpointRounding.AwayFromZero));
                 tbQty.Value = quantity;
                 UpdateAutomaticSpecification();
-                // Keep the material editor's actual area unchanged; the footer shows billable area per item.
+                // Keep the material editor's per-item area; show total billable area in the footer.
                 decimal billableArea = area > 0m ? Math.Max(MinimumBillableArea, area) : 0m;
-                tbArea.Value = billableArea;
+                tbArea.Value = billableArea * quantity;
                 tbWorkSum.Value = 0m;
                 decimal accessoryTotal = 0m;
                 if (m_orderItems != null)
@@ -217,9 +260,9 @@ namespace PineTree.Dialogs
                 }
                 if (m_priceToolTip != null)
                 {
-                    m_priceToolTip.SetToolTip(tbArea, string.Format("실제 면적 {0:0.######}㎡ / 1개당 최소 청구 면적 {1:0.00}㎡", area, MinimumBillableArea));
+                    m_priceToolTip.SetToolTip(tbArea, string.Format("총 청구 회배: {0:0.00}㎡ × {1:0}개 / 1개당 실제 면적 {2:0.######}㎡ / 1개당 최소 청구 면적 {3:0.00}㎡", billableArea, quantity, area, MinimumBillableArea));
                     foreach (var input in new[] { tbUnitPrice, tbAmount, tbTotalAmount })
-                        m_priceToolTip.SetToolTip(input, m_productPriceStatus + " / 1개당 최소 1.00㎡, 선택 제품의 단가 적용");
+                        m_priceToolTip.SetToolTip(input, m_productPriceStatus + " / 금액은 1개당 금액이며 최종금액에 수량을 한 번 적용합니다. / 1개당 최소 1.00㎡, 선택 제품의 단가 적용");
                 }
             }
             finally { m_updatingPricing = false; }

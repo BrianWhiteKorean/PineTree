@@ -133,6 +133,9 @@
   <data name="BackCustInfo_Sample" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\BackCustInfo_Sample.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
+  <data name="BackItemsAccessary" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\BackItemsAccessary.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
   <data name="BackMain_01" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\BackMain_01.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
@@ -145,11 +148,17 @@
   <data name="BackOrderInfo" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\BackOrderInfo.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
+  <data name="BackPriceCustomer" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\BackPriceCustomer.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
   <data name="BackPriceItems" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\BackPriceItems.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="BackPriceItems_Sample" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\BackPriceItems_Sample.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="BackPriceList" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\BackPriceList.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="Check_None" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Check_None.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -162,6 +171,9 @@
   </data>
   <data name="Delete_16" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\Delete_16.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="MenubarIcon_2" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\MenubarIcon_2.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="고객정보_Normal" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\고객정보_Normal.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -180,6 +192,12 @@
   </data>
   <data name="규칙추가" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\규칙추가.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="단가관리_Normal" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\단가관리_Normal.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="단가관리_Selected" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\단가관리_Selected.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="메인_Normal" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\메인_Normal.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>

@@ -31,6 +31,7 @@ namespace PineTree.Classes
         private readonly List<int> _lru = new List<int>();
         private bool _disposed, _restorePending, _inspecting, _outputBusy;
         private string _downloadedPath;
+        private string _uncommittedResizePath;
         private OrderPreviewSnapshot _savedPreview;
         public bool UseSavedPreviewsOnly { get; set; }
         public event EventHandler Changed;
@@ -43,6 +44,8 @@ namespace PineTree.Classes
         public string FileInfo { get; private set; }
         public OrderServerFile ServerFile { get; set; }
         public bool IsRestoring { get; private set; }
+        internal bool IsResizedSource { get; private set; }
+        internal string ResizeOriginalPath { get; private set; }
         public bool IsInspecting { get { return _inspecting; } }
         public bool IsBusy { get { return _inspecting || (CurrentPage == null && _loads.ContainsKey(WorkingPage)); } }
         public bool IsPreviewBusy { get { return _inspecting || _loads.ContainsKey(WorkingPage); } }
@@ -84,13 +87,46 @@ namespace PineTree.Classes
             return UseSavedPreviewsOnly ? QueuePageAsync(WorkingPage) : LoadCoreAsync(true);
         }
 
-        public Task LoadAsync(string path)
+        public Task LoadAsync(string path) { return LoadAsync(path, 0, false); }
+
+        internal async Task<bool> ResizeWorkingSourceAsync(string workingPath, double scaleX, double scaleY, CancellationToken token)
+        {
+            if (_disposed || OutputBusy || IsPreviewBusy) return false;
+            int revision = Revision;
+            int page = WorkingPage;
+            string folder = Path.GetDirectoryName(workingPath);
+            try
+            {
+                OutputBusy = true;
+                try { await OrderDocumentService.ResizeAsync(FilePath, workingPath, scaleX, scaleY, token); }
+                finally { OutputBusy = false; }
+                if (_disposed || revision != Revision || token.IsCancellationRequested) return false;
+                await LoadAsync(workingPath, page, true);
+                return !_disposed && Revision == revision + 1 && FilePath == workingPath && CurrentImage != null;
+            }
+            finally
+            {
+                if (FilePath != workingPath)
+                {
+                    DeleteDownloaded(workingPath);
+                    TryDeleteDirectory(folder);
+                }
+            }
+        }
+
+        internal void KeepWorkingResize() { _uncommittedResizePath = null; }
+
+        private Task LoadAsync(string path, int page, bool resized)
         {
             if (_disposed || OutputBusy) return Task.CompletedTask;
             if (SupportedFile(new[] { path }) == null) throw new ArgumentException("지원하는 원본파일을 선택해주세요.");
-            Reset();
+            string original = resized ? ResizeOriginalPath ?? ReferencePath ?? FilePath : null;
+            Reset(resized);
             UseSavedPreviewsOnly = false;
             ReferencePath = FilePath = path;
+            ResizeOriginalPath = original;
+            if (resized) _uncommittedResizePath = path;
+            WorkingPage = Math.Max(0, page);
             FileInfo = Path.GetFileName(path) + Environment.NewLine + "파일을 분석하는 중입니다…";
             return LoadCoreAsync(false);
         }
@@ -341,8 +377,12 @@ namespace PineTree.Classes
                     + "대지 " + (WorkingPage + 1) + " / " + PageCount + " · " + page.FileInfo;
         }
 
-        public void Reset()
+        public void Reset() { Reset(false); }
+
+        private void Reset(bool resized)
         {
+            IsResizedSource = resized;
+            ResizeOriginalPath = null;
             ++Revision;
             if (_operation != null) _operation.Cancel();
             _operation = null;
@@ -359,6 +399,12 @@ namespace PineTree.Classes
             Notify();
             foreach (var image in images) image.Dispose();
             DeleteDownloaded(_downloadedPath); _downloadedPath = null;
+            if (_uncommittedResizePath != null)
+            {
+                DeleteDownloaded(_uncommittedResizePath);
+                TryDeleteDirectory(Path.GetDirectoryName(_uncommittedResizePath));
+                _uncommittedResizePath = null;
+            }
             Notify();
         }
 

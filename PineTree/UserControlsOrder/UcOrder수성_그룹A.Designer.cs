@@ -56,12 +56,17 @@ namespace PineTree.UserControlsOrder
             this.inputLabel9 = new C1.Win.C1InputPanel.InputLabel();
             this.inputLabel10 = new C1.Win.C1InputPanel.InputLabel();
             this.chkAll = new C1.Win.C1InputPanel.InputCheckBox();
+            this.inputLabel11 = new C1.Win.C1InputPanel.InputLabel();
             this.tbEdgeTop = new C1.Win.C1InputPanel.InputNumericBox();
             this.tbEdgeBottom = new C1.Win.C1InputPanel.InputNumericBox();
             this.tbEdgeLeft = new C1.Win.C1InputPanel.InputNumericBox();
             this.tbEdgeRight = new C1.Win.C1InputPanel.InputNumericBox();
             this.tbEdgeAll = new C1.Win.C1InputPanel.InputNumericBox();
+            this.cbResizeTarget = new C1.Win.C1InputPanel.InputComboBox();
+            this.inputOption4 = new C1.Win.C1InputPanel.InputOption();
+            this.inputOption5 = new C1.Win.C1InputPanel.InputOption();
             this.btnPreview = new C1.Win.C1InputPanel.InputButton();
+            this.chkUpload = new C1.Win.C1InputPanel.InputCheckBox();
             this.inputGroupHeader2 = new C1.Win.C1InputPanel.InputGroupHeader();
             this.cbWork = new C1.Win.C1InputPanel.InputComboBox();
             this.inputOption1 = new C1.Win.C1InputPanel.InputOption();
@@ -72,9 +77,10 @@ namespace PineTree.UserControlsOrder
             this.inputOption8 = new C1.Win.C1InputPanel.InputOption();
             this.inputOption9 = new C1.Win.C1InputPanel.InputOption();
             this.inputOption10 = new C1.Win.C1InputPanel.InputOption();
+            this.inputOption13 = new C1.Win.C1InputPanel.InputOption();
             this.btnAdd = new C1.Win.C1InputPanel.InputButton();
             this.inputLabel4 = new C1.Win.C1InputPanel.InputLabel();
-            this.chkUpload = new C1.Win.C1InputPanel.InputCheckBox();
+            this.inputOption14 = new C1.Win.C1InputPanel.InputOption();
             ((System.ComponentModel.ISupportInitialize)(this.c1SplitContainer1)).BeginInit();
             this.c1SplitContainer1.SuspendLayout();
             this.c1SplitterPanel1.SuspendLayout();
@@ -158,11 +164,13 @@ namespace PineTree.UserControlsOrder
             this.c1InputPanel1.Items.Add(this.inputLabel9);
             this.c1InputPanel1.Items.Add(this.inputLabel10);
             this.c1InputPanel1.Items.Add(this.chkAll);
+            this.c1InputPanel1.Items.Add(this.inputLabel11);
             this.c1InputPanel1.Items.Add(this.tbEdgeTop);
             this.c1InputPanel1.Items.Add(this.tbEdgeBottom);
             this.c1InputPanel1.Items.Add(this.tbEdgeLeft);
             this.c1InputPanel1.Items.Add(this.tbEdgeRight);
             this.c1InputPanel1.Items.Add(this.tbEdgeAll);
+            this.c1InputPanel1.Items.Add(this.cbResizeTarget);
             this.c1InputPanel1.Items.Add(this.btnPreview);
             this.c1InputPanel1.Items.Add(this.chkUpload);
             this.c1InputPanel1.Items.Add(this.inputGroupHeader2);
@@ -198,7 +206,7 @@ namespace PineTree.UserControlsOrder
             // 
             this.inputLabel1.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(19)))), ((int)(((byte)(41)))), ((int)(((byte)(73)))));
             this.inputLabel1.Name = "inputLabel1";
-            this.inputLabel1.Padding = new System.Windows.Forms.Padding(30, 5, 0, 0);
+            this.inputLabel1.Padding = new System.Windows.Forms.Padding(25, 5, 0, 0);
             this.inputLabel1.Text = "폭(mm)";
             // 
             // inputLabel2
@@ -228,7 +236,7 @@ namespace PineTree.UserControlsOrder
             0,
             0});
             this.tbTargetWidth.Name = "tbTargetWidth";
-            this.tbTargetWidth.Padding = new System.Windows.Forms.Padding(30, 0, 0, 0);
+            this.tbTargetWidth.Padding = new System.Windows.Forms.Padding(25, 0, 0, 0);
             this.tbTargetWidth.ShowSpinButtons = false;
             this.tbTargetWidth.Width = 120;
             // 
@@ -265,7 +273,7 @@ namespace PineTree.UserControlsOrder
             this.inputLabel19.Name = "inputLabel19";
             this.inputLabel19.Padding = new System.Windows.Forms.Padding(0, 5, 0, 0);
             this.inputLabel19.Text = "원본 이미지 비율";
-            this.inputLabel19.Width = 120;
+            this.inputLabel19.Width = 115;
             // 
             // cbZoomType
             // 
@@ -305,7 +313,7 @@ namespace PineTree.UserControlsOrder
             // 
             this.inputLabel7.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(19)))), ((int)(((byte)(41)))), ((int)(((byte)(73)))));
             this.inputLabel7.Name = "inputLabel7";
-            this.inputLabel7.Padding = new System.Windows.Forms.Padding(30, 5, 0, 0);
+            this.inputLabel7.Padding = new System.Windows.Forms.Padding(25, 5, 0, 0);
             this.inputLabel7.Text = "상단";
             // 
             // inputLabel8
@@ -319,22 +327,31 @@ namespace PineTree.UserControlsOrder
             // 
             this.inputLabel9.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(19)))), ((int)(((byte)(41)))), ((int)(((byte)(73)))));
             this.inputLabel9.Name = "inputLabel9";
-            this.inputLabel9.Padding = new System.Windows.Forms.Padding(35, 5, 0, 0);
+            this.inputLabel9.Padding = new System.Windows.Forms.Padding(30, 5, 0, 0);
             this.inputLabel9.Text = "좌측";
             // 
             // inputLabel10
             // 
             this.inputLabel10.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(19)))), ((int)(((byte)(41)))), ((int)(((byte)(73)))));
             this.inputLabel10.Name = "inputLabel10";
-            this.inputLabel10.Padding = new System.Windows.Forms.Padding(37, 5, 0, 0);
+            this.inputLabel10.Padding = new System.Windows.Forms.Padding(30, 5, 0, 0);
             this.inputLabel10.Text = "우측";
             // 
             // chkAll
             // 
+            this.chkAll.Break = C1.Win.C1InputPanel.BreakType.None;
             this.chkAll.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(19)))), ((int)(((byte)(41)))), ((int)(((byte)(73)))));
             this.chkAll.Name = "chkAll";
-            this.chkAll.Padding = new System.Windows.Forms.Padding(47, 5, 0, 0);
+            this.chkAll.Padding = new System.Windows.Forms.Padding(37, 5, 0, 0);
             this.chkAll.Text = "모두";
+            // 
+            // inputLabel11
+            // 
+            this.inputLabel11.Break = C1.Win.C1InputPanel.BreakType.Row;
+            this.inputLabel11.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(19)))), ((int)(((byte)(41)))), ((int)(((byte)(73)))));
+            this.inputLabel11.Name = "inputLabel11";
+            this.inputLabel11.Padding = new System.Windows.Forms.Padding(20, 5, 0, 0);
+            this.inputLabel11.Text = "확장대상";
             // 
             // tbEdgeTop
             // 
@@ -345,8 +362,8 @@ namespace PineTree.UserControlsOrder
             0,
             0});
             this.tbEdgeTop.Name = "tbEdgeTop";
-            this.tbEdgeTop.Padding = new System.Windows.Forms.Padding(30, 0, 0, 0);
-            this.tbEdgeTop.Width = 90;
+            this.tbEdgeTop.Padding = new System.Windows.Forms.Padding(25, 0, 0, 0);
+            this.tbEdgeTop.Width = 85;
             // 
             // tbEdgeBottom
             // 
@@ -357,7 +374,7 @@ namespace PineTree.UserControlsOrder
             0,
             0});
             this.tbEdgeBottom.Name = "tbEdgeBottom";
-            this.tbEdgeBottom.Width = 60;
+            this.tbEdgeBottom.Width = 55;
             // 
             // tbEdgeLeft
             // 
@@ -368,7 +385,7 @@ namespace PineTree.UserControlsOrder
             0,
             0});
             this.tbEdgeLeft.Name = "tbEdgeLeft";
-            this.tbEdgeLeft.Width = 60;
+            this.tbEdgeLeft.Width = 55;
             // 
             // tbEdgeRight
             // 
@@ -379,10 +396,11 @@ namespace PineTree.UserControlsOrder
             0,
             0});
             this.tbEdgeRight.Name = "tbEdgeRight";
-            this.tbEdgeRight.Width = 60;
+            this.tbEdgeRight.Width = 55;
             // 
             // tbEdgeAll
             // 
+            this.tbEdgeAll.Break = C1.Win.C1InputPanel.BreakType.None;
             this.tbEdgeAll.Maximum = new decimal(new int[] {
             1000,
             0,
@@ -390,7 +408,27 @@ namespace PineTree.UserControlsOrder
             0});
             this.tbEdgeAll.Name = "tbEdgeAll";
             this.tbEdgeAll.Padding = new System.Windows.Forms.Padding(5, 0, 0, 0);
-            this.tbEdgeAll.Width = 65;
+            this.tbEdgeAll.Width = 60;
+            // 
+            // cbResizeTarget
+            // 
+            this.cbResizeTarget.DropDownStyle = C1.Win.C1InputPanel.InputComboBoxStyle.DropDownList;
+            this.cbResizeTarget.Items.Add(this.inputOption4);
+            this.cbResizeTarget.Items.Add(this.inputOption5);
+            this.cbResizeTarget.Items.Add(this.inputOption14);
+            this.cbResizeTarget.Name = "cbResizeTarget";
+            this.cbResizeTarget.Padding = new System.Windows.Forms.Padding(5, 0, 0, 0);
+            this.cbResizeTarget.Width = 86;
+            // 
+            // inputOption4
+            // 
+            this.inputOption4.Name = "inputOption4";
+            this.inputOption4.Text = "대지";
+            // 
+            // inputOption5
+            // 
+            this.inputOption5.Name = "inputOption5";
+            this.inputOption5.Text = "이미지";
             // 
             // btnPreview
             // 
@@ -399,9 +437,16 @@ namespace PineTree.UserControlsOrder
             this.btnPreview.Height = 50;
             this.btnPreview.Image = ((System.Drawing.Image)(resources.GetObject("btnPreview.Image")));
             this.btnPreview.Name = "btnPreview";
-            this.btnPreview.Padding = new System.Windows.Forms.Padding(30, 15, 0, 0);
+            this.btnPreview.Padding = new System.Windows.Forms.Padding(25, 15, 0, 0);
             this.btnPreview.Text = "출력 미리보기";
             this.btnPreview.Width = 279;
+            // 
+            // chkUpload
+            // 
+            this.chkUpload.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(19)))), ((int)(((byte)(41)))), ((int)(((byte)(73)))));
+            this.chkUpload.Name = "chkUpload";
+            this.chkUpload.Padding = new System.Windows.Forms.Padding(10, 38, 2, 2);
+            this.chkUpload.Text = "서버에 업로드";
             // 
             // inputGroupHeader2
             // 
@@ -422,6 +467,7 @@ namespace PineTree.UserControlsOrder
             this.cbWork.Items.Add(this.inputOption8);
             this.cbWork.Items.Add(this.inputOption9);
             this.cbWork.Items.Add(this.inputOption10);
+            this.cbWork.Items.Add(this.inputOption13);
             this.cbWork.Name = "cbWork";
             this.cbWork.Padding = new System.Windows.Forms.Padding(30, 5, 0, 0);
             this.cbWork.Width = 180;
@@ -466,6 +512,11 @@ namespace PineTree.UserControlsOrder
             this.inputOption10.Name = "inputOption10";
             this.inputOption10.Text = "사방줄미싱";
             // 
+            // inputOption13
+            // 
+            this.inputOption13.Name = "inputOption13";
+            this.inputOption13.Text = "끈고리미싱";
+            // 
             // btnAdd
             // 
             this.btnAdd.Image = ((System.Drawing.Image)(resources.GetObject("btnAdd.Image")));
@@ -480,12 +531,10 @@ namespace PineTree.UserControlsOrder
             this.inputLabel4.Padding = new System.Windows.Forms.Padding(30, 5, 0, 0);
             this.inputLabel4.Text = "입력된 후가공을 수정하려면 항목을 더블클릭하세요";
             // 
-            // chkUpload
+            // inputOption14
             // 
-            this.chkUpload.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(19)))), ((int)(((byte)(41)))), ((int)(((byte)(73)))));
-            this.chkUpload.Name = "chkUpload";
-            this.chkUpload.Padding = new System.Windows.Forms.Padding(10, 38, 2, 2);
-            this.chkUpload.Text = "서버에 업로드";
+            this.inputOption14.Name = "inputOption14";
+            this.inputOption14.Text = "대지 및 이미지";
             // 
             // UcOrder수성_그룹A
             // 
@@ -550,5 +599,11 @@ namespace PineTree.UserControlsOrder
         private C1.Win.C1InputPanel.InputCheckBox chkAll;
         private C1.Win.C1InputPanel.InputNumericBox tbEdgeAll;
         private C1.Win.C1InputPanel.InputCheckBox chkUpload;
+        private C1.Win.C1InputPanel.InputLabel inputLabel11;
+        private C1.Win.C1InputPanel.InputComboBox cbResizeTarget;
+        private C1.Win.C1InputPanel.InputOption inputOption4;
+        private C1.Win.C1InputPanel.InputOption inputOption5;
+        private C1.Win.C1InputPanel.InputOption inputOption13;
+        private C1.Win.C1InputPanel.InputOption inputOption14;
     }
 }

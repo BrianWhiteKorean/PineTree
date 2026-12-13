@@ -4,6 +4,18 @@ using System.Web.Script.Serialization;
 
 namespace PineTree.Classes
 {
+    internal enum ResizeMode { PAGE, IMAGE, BOTH }
+
+    internal static class ResizeModeExtensions
+    {
+        // PDF edges are distances from the resized image to the page.
+        // Offset each image-only change on the same side to keep the page fixed.
+        internal static double PageEdge(this ResizeMode mode, double delta)
+        {
+            return mode == ResizeMode.IMAGE ? -delta : mode == ResizeMode.BOTH ? 0 : delta;
+        }
+    }
+
     // UI state stays independent of the large PDF runtime assembly.
     public sealed class BannerOrderEditorState
     {
@@ -25,6 +37,7 @@ namespace PineTree.Classes
             return WidthMm > 0 && HeightMm > 0 ? -1 : 0;
         }
         public string FitMode { get; set; } = "CONTAIN";
+        public string ResizeTarget { get; set; } = "PAGE";
         public decimal EdgeTopMm { get; set; } = 0;
         public decimal EdgeBottomMm { get; set; } = 0;
         public decimal EdgeLeftMm { get; set; } = 0;
@@ -68,8 +81,41 @@ namespace PineTree.Classes
         public int WorkingArtboardIndex { get; set; }
         public List<BannerArtboardEditorState> Artboards { get; set; }
 
+        private bool _resizeDimensionsPending;
+
+        internal void PrepareForSourceResize()
+        {
+            SourceFilePath = SourceFileInfo = null;
+            SourceServerFile = OutputServerFile = null;
+            _resizeDimensionsPending = true;
+        }
+
+        internal void ApplyResizedDimensions(OrderSourcePage page)
+        {
+            if (!_resizeDimensionsPending) return;
+            bool swapped = SourceRotationDegreesClockwise % 180 != 0;
+            decimal width = (decimal)(swapped ? page.SourceHeightMm : page.SourceWidthMm);
+            decimal height = (decimal)(swapped ? page.SourceWidthMm : page.SourceHeightMm);
+            decimal oldWidth = Math.Round(SourceWidthMm, 0, MidpointRounding.AwayFromZero);
+            decimal oldHeight = Math.Round(SourceHeightMm, 0, MidpointRounding.AwayFromZero);
+            bool wasExpanded = GetZoomSelectionIndex() >= 0 && oldWidth > 0 && oldHeight > 0
+                && WidthMm == oldWidth * 10m && HeightMm == oldHeight * 10m;
+            decimal factor = wasExpanded ? 10m : 1m;
+            WidthMm = Math.Round(width, 0, MidpointRounding.AwayFromZero) * factor;
+            HeightMm = Math.Round(height, 0, MidpointRounding.AwayFromZero) * factor;
+            SourceWidthMm = width;
+            SourceHeightMm = height;
+            SourceHasCutline = page.HasCutline;
+            var cut = PostProcesses?.Find(item => item.ProcessCode == "CUT" && item.Parameters.FromSource);
+            if (cut != null && page.CutlineWidthMm.HasValue)
+                cut.Parameters.LineWidthMm = (decimal)page.CutlineWidthMm.Value;
+            _resizeDimensionsPending = false;
+        }
+
         private static void ValidateSourceTransform(BannerOrderEditorState state)
         {
+            if (!string.IsNullOrEmpty(state.ResizeTarget) && state.ResizeTarget != "PAGE" && state.ResizeTarget != "IMAGE" && state.ResizeTarget != "BOTH")
+                throw new InvalidOperationException("확장대상은 대지 또는 이미지여야 합니다.");
             if (state.SourceRotationDegreesClockwise < 0 || state.SourceRotationDegreesClockwise > 270 || state.SourceRotationDegreesClockwise % 90 != 0)
                 throw new InvalidOperationException("원본 회전은 0, 90, 180, 270도여야 합니다.");
         }

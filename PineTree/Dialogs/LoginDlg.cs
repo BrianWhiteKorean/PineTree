@@ -152,7 +152,7 @@ namespace PineTree.Dialogs
         {
             ReadConfig();
 #if DEBUG
-            tbUserID.Text = "b";
+            tbUserID.Text = "baiksk";
             tbPassword.Text = "1";
 #else
             tbUserID.Clear();

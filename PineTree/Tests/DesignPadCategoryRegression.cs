@@ -11,7 +11,7 @@ using System.Runtime.Serialization;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-// Reads PriceItems only; no login, order save, or database writes.
+// Verifies product selection against PineTreeItems without saving orders.
 internal static class DesignPadCategoryRegression
 {
     private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -49,11 +49,12 @@ internal static class DesignPadCategoryRegression
         using (var conn = (DbConnection)app.GetType("PineTree.Classes.DB").GetMethod("CreateConnection").Invoke(null, null))
         using (var cmd = conn.CreateCommand())
         {
-            cmd.CommandText = @"SELECT pi.PriceItemName,pi.SortOrder,pi.SeqNo FROM PriceItems pi
-WHERE pi.IsActive=1 AND pi.ItemType='PRODUCT' AND pi.PriceCategory=@Category AND pi.CategoryName=@Name
+            cmd.CommandText = @"SELECT pi.PriceItemName,pi.SortOrder,pi.SeqNo FROM PineTreeItems pi
+WHERE pi.ItemType='PRODUCT' AND pi.PriceCategory=@Category AND pi.CategoryName=@Name
 AND pi.PriceItemName IS NOT NULL AND TRIM(pi.PriceItemName)<>''
-AND EXISTS (SELECT 1 FROM PriceItemEquipment pie JOIN Equipment e ON e.EquipmentId=pie.EquipmentId
-WHERE pie.PriceItemSeqNo=pi.SeqNo AND e.EquipmentId=@Equipment AND e.IsActive=1)";
+AND (NOT EXISTS (SELECT 1 FROM PriceItemEquipment WHERE PriceItemSeqNo=pi.SeqNo)
+OR EXISTS (SELECT 1 FROM PriceItemEquipment pie JOIN Equipment e ON e.EquipmentId=pie.EquipmentId
+WHERE pie.PriceItemSeqNo=pi.SeqNo AND e.EquipmentId=@Equipment AND e.IsActive=1))";
             foreach (var value in new object[][] { new object[] { "@Category", priceCategory }, new object[] { "@Name", categoryName }, new object[] { "@Equipment", equipmentId } })
             {
                 var p = cmd.CreateParameter(); p.ParameterName = (string)value[0]; p.Value = value[1]; cmd.Parameters.Add(p);
@@ -76,7 +77,7 @@ WHERE pie.PriceItemSeqNo=pi.SeqNo AND e.EquipmentId=@Equipment AND e.IsActive=1)
     private static async Task VerifyItems(object pad, int equipmentId, string priceCategory, string categoryName)
     {
         HashSet<string> expected;
-        using (var rows = Query("GetPriceItemNames", priceCategory, categoryName, equipmentId)) expected = Values(rows, "PriceItemName");
+        using (var rows = Query("GetDesignPadPriceItemNames", priceCategory, categoryName, equipmentId)) expected = Values(rows, "PriceItemName");
         bool hasItems = expected.Count > 0;
         expected.Add("[선택]");
         var combo = Field(pad, "cbItem");
@@ -86,7 +87,7 @@ WHERE pie.PriceItemSeqNo=pi.SeqNo AND e.EquipmentId=@Equipment AND e.IsActive=1)
         Check(ComboSequence(combo).SequenceEqual(new[] { "[선택]" }.Concat(expectedOrder)), "cbItem must follow numeric SortOrder, with duplicate names shown once");
         Check((int)Get(combo, "SelectedIndex") == 0 && (string)Get(combo, "Text") == "[선택]", "Item selection must reset to the placeholder");
         var editor = Field(pad, "m_orderEditor");
-        bool usesGroupA = categoryName == "현수막" || (priceCategory == "수성" && categoryName == "합성지");
+        bool usesGroupA = categoryName == "현수막" || categoryName == "방염현수막" || (priceCategory == "수성" && categoryName == "합성지");
         bool usesLatexGroupA = priceCategory == "라텍스"
             && (categoryName == "라텍스 현수막" || categoryName == "라텍스현수막" || categoryName == "현수막");
         string expectedEditor = usesLatexGroupA ? "UcOrder라텍스_그룹A"
@@ -118,7 +119,7 @@ WHERE pie.PriceItemSeqNo=pi.SeqNo AND e.EquipmentId=@Equipment AND e.IsActive=1)
             Check(equipmentId > 0, "Equipment must exist in DB");
             if (radioIndex == 1) firstEquipmentId = equipmentId;
             HashSet<string> expected;
-            using (var rows = Query("GetPriceCategories", equipmentId)) expected = Values(rows, "PriceCategory");
+            using (var rows = Query("GetDesignPadPriceCategories", equipmentId)) expected = Values(rows, "PriceCategory");
             Set(Field(pad, "rbEquipment" + radioIndex), "Checked", true);
             Check((string)Call(pad, "GetSelectedEquipmentName") == equipmentName, "Radio must identify EquipmentName");
             await Wait(() => ComboValues(priceCategories).SetEquals(expected) && (bool)Get(priceCategories, "Enabled") == (expected.Count > 0));
@@ -130,7 +131,7 @@ WHERE pie.PriceItemSeqNo=pi.SeqNo AND e.EquipmentId=@Equipment AND e.IsActive=1)
                 Set(priceCategories, "SelectedIndex", priceIndex);
                 string priceCategory = Convert.ToString(Get(priceCategories, "Text"));
                 HashSet<string> expectedNames;
-                using (var rows = Query("GetCategoryNames", priceCategory, equipmentId)) expectedNames = Values(rows, "CategoryName");
+                using (var rows = Query("GetDesignPadCategoryNames", priceCategory, equipmentId)) expectedNames = Values(rows, "CategoryName");
                 await Wait(() => ComboValues(categories).SetEquals(expectedNames) && (bool)Get(categories, "Enabled") == (expectedNames.Count > 0));
                 Check((string)Call(pad, "GetSelectedPriceCategory") == priceCategory, "PriceCategory must come from cbCategory");
                 int count = Convert.ToInt32(Get(Get(categories, "Items"), "Count"));
@@ -149,11 +150,11 @@ WHERE pie.PriceItemSeqNo=pi.SeqNo AND e.EquipmentId=@Equipment AND e.IsActive=1)
         Set(Field(pad, "rbEquipment2"), "Checked", true);
         Set(Field(pad, "rbEquipment1"), "Checked", true);
         HashSet<string> finalCategories;
-        using (var rows = Query("GetPriceCategories", firstEquipmentId)) finalCategories = Values(rows, "PriceCategory");
+        using (var rows = Query("GetDesignPadPriceCategories", firstEquipmentId)) finalCategories = Values(rows, "PriceCategory");
         await Wait(() => ComboValues(priceCategories).SetEquals(finalCategories));
         string finalPriceCategory = Convert.ToString(Get(priceCategories, "Text"));
         HashSet<string> finalNames;
-        using (var rows = Query("GetCategoryNames", finalPriceCategory, firstEquipmentId)) finalNames = Values(rows, "CategoryName");
+        using (var rows = Query("GetDesignPadCategoryNames", finalPriceCategory, firstEquipmentId)) finalNames = Values(rows, "CategoryName");
         await Wait(() => ComboValues(categories).SetEquals(finalNames));
         if (finalNames.Count > 0) await VerifyItems(pad, firstEquipmentId, finalPriceCategory, Convert.ToString(Get(categories, "Text")));
         Check((string)Call(pad, "GetSelectedEquipmentName") == "수성", "Rapid switching must retain final equipment");
@@ -172,13 +173,19 @@ WHERE pie.PriceItemSeqNo=pi.SeqNo AND e.EquipmentId=@Equipment AND e.IsActive=1)
             Application.EnableVisualStyles(); Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             app = Assembly.LoadFrom(Path.GetFullPath(args[0]));
             repository = app.GetType("PineTree.Classes.PriceItemRepository", true);
-            var type = app.GetType("PineTree.UserControls.UcOrderDesignPad", true);
+            bool dialog = args.Length > 2 && args[2] == "dialog";
+            var type = app.GetType(dialog ? "PineTree.Dialogs.DialogOrderDesignPad" : "PineTree.UserControls.UcOrderDesignPad", true);
             using (var pad = (Control)FormatterServices.GetUninitializedObject(type))
-            using (var form = new Form { ClientSize = new Size(1600, 920), ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Left = -4000, Top = -4000 })
+            using (var host = dialog ? null : new Form())
             {
-                typeof(UserControl).GetConstructor(Type.EmptyTypes).Invoke(pad, new object[0]);
+                var form = dialog ? (Form)pad : host;
+                type.BaseType.GetConstructor(Type.EmptyTypes).Invoke(pad, new object[0]);
                 foreach (string method in new[] { "InitializeComponent", "ApplyDesignPadVisualStyle", "InitOrderItemTable", "InitOrderEditor", "InitPreviewEvent" }) Call(pad, method);
-                pad.Dock = DockStyle.Fill; form.Controls.Add(pad);
+                form.ClientSize = new Size(1600, 920);
+                form.ShowInTaskbar = false;
+                form.StartPosition = FormStartPosition.Manual;
+                form.Location = new Point(-4000, -4000);
+                if (!dialog) { pad.Dock = DockStyle.Fill; form.Controls.Add(pad); }
                 form.Shown += async delegate
                 {
                     try { await Run(pad, Path.GetFullPath(args[1])); }

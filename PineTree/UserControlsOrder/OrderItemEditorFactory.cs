@@ -13,6 +13,7 @@ namespace PineTree.UserControlsOrder
             new Dictionary<string, Func<UserControl>>(StringComparer.Ordinal)
             {
                 { "현수막", () => new UcOrder수성_그룹A() },
+                { "방염현수막", () => new UcOrder수성_그룹A() },
                 { LatexBanner, () => new UcOrder라텍스_그룹A() },
                 { "합성지", () => new UcOrder수성_그룹A() },
                 { WaterBasedPet, () => new UcOrder수성_그룹B() }

@@ -34,6 +34,9 @@ internal static class OutputPreviewRegression
         Check(picture.Image!=null,"real output PDF rendered");
         Check(viewer.Text=="출력 미리보기","output title exact");
         Check(save.Owner!=null && save.Visible && save.Enabled && save.Text=="파일 저장","save button visible");
+        var scale=(ToolStripComboBox)Field(viewer,"_saveScale");
+        Check(scale.Visible && scale.SelectedIndex==0 && scale.Items.Count==2
+            && (string)scale.Items[0]=="1:1" && (string)scale.Items[1]=="1/10","output preview defaults to saving at the current size");
         Call(viewer,"Fit");double fit=Zoom(viewer);int version=(int)Field(viewer,"_version");
         Point center=new Point(viewport.ClientSize.Width/2,viewport.ClientSize.Height/2);
         PlainWheel(viewport,-120,center);
@@ -77,6 +80,13 @@ internal static class OutputPreviewRegression
         Check(Hash(target)==original && Hash(source)==original,"saved PDF is byte-identical and source untouched");
         Check(save.Enabled && !(bool)Field(viewer,"_saving") && (string)Field(viewer,"_lastSavedPath")==Path.GetFullPath(target),"save state restored");
         File.WriteAllText(target,"replace this test file");await Save(viewer,target);Check(Hash(target)==original,"overwrite replaces target with original PDF");
+        string reduced=Path.Combine(folder,"saved-output-reduced.pdf");
+        scale.SelectedIndex=1;
+        saving=(Task)Call(viewer,"SavePdfToPathAsync",reduced);
+        Check(!scale.Enabled && !save.Enabled,"save scale is locked during conversion");await saving;
+        Check(scale.Enabled && scale.SelectedIndex==1 && File.Exists(reduced) && Hash(reduced)!=original
+            && Hash(source)==original,"reduced save creates a separate PDF and retains the selector");
+        scale.SelectedIndex=0;
         bool rejected=false;try{await Save(viewer,source);}catch(ArgumentException){rejected=true;}Check(rejected && Hash(source)==original,"source cannot overwrite itself");
         rejected=false;try{await Save(viewer,Path.Combine(folder,"wrong.txt"));}catch(ArgumentException){rejected=true;}Check(rejected && save.Enabled,"invalid extension rejected and button restored");
         using(var cancel=new CancellationTokenSource()){
@@ -89,6 +99,7 @@ internal static class OutputPreviewRegression
         using(var bitmap=new Bitmap(viewer.Width,viewer.Height)){viewer.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size));bitmap.Save(Path.Combine(folder,"output-preview.png"));}
         using(var originalViewer=(Form)Activator.CreateInstance(viewer.GetType(),new object[]{source})){
             Check(originalViewer.Text.StartsWith("파일 미리보기 · ") && ((ToolStripButton)Field(originalViewer,"_save")).Owner==null,"original source preview keeps its own title/context");
+            Check(((ToolStripComboBox)Field(originalViewer,"_saveScale")).Owner==null,"source preview has no save scale");
         }
         viewer.Close();Check(File.Exists(target) && Hash(target)==original,"saved PDF survives closing preview");
         Console.WriteLine("PASS: output preview title/wheel/save checks: "+checks);
@@ -135,7 +146,9 @@ internal static class OutputPreviewRegression
         try{
             Application.EnableVisualStyles();Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             string assemblyPath=Path.GetFullPath(args[0]), source=Path.GetFullPath(args[1]), folder=Path.GetFullPath(args[2]);Directory.CreateDirectory(folder);
-            Assembly.LoadFrom(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(assemblyPath),"../../../PineTree.PdfEngine/bin/Debug/PineTree.PdfEngine.dll")));
+            string enginePath=Path.Combine(Path.GetDirectoryName(assemblyPath),"PineTree.PdfEngine.dll");
+            if(!File.Exists(enginePath)) enginePath=Path.GetFullPath(Path.Combine(Path.GetDirectoryName(assemblyPath),"../../../PineTree.PdfEngine/bin/Debug/PineTree.PdfEngine.dll"));
+            Assembly.LoadFrom(enginePath);
             var type=Assembly.LoadFrom(assemblyPath).GetType("PineTree.Dialogs.DialogDocumentPreview",true);
             using(var viewer=(Form)Activator.CreateInstance(type,new object[]{source,true})){
                 viewer.StartPosition=FormStartPosition.Manual;viewer.Left=-4000;viewer.Top=-4000;viewer.ShowInTaskbar=false;

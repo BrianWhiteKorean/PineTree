@@ -47,50 +47,40 @@ internal static class PriceItemEquipmentFilterRegression
     }
     private static async Task Run(Control view)
     {
-        var equipment = Field(view, "cbEquipment"); var category = Field(view, "cbCategory");
-        var categoryName = Field(view, "cbCategoryName"); var select = Field(view, "btnSelect");
-        await Wait(() => (bool)Get(equipment, "Enabled") && (bool)Get(select, "Enabled") && Field(view, "_priceItems") != null);
-        Check(Options(equipment).SetEquals(new[] { "[전체]", "수성", "라텍스" }), "Equipment labels must be readable");
-        var devices = Query("GetEquipment");
-        foreach (DataRow device in devices.Rows)
+        var category = Field(view, "cbCategory");
+        var categoryName = Field(view, "cbCategoryName");
+        var select = Field(view, "btnSelect");
+        await Wait(() => (bool)Get(select, "Enabled") && Field(view, "_priceItems") != null);
+
+        var expectedCategories = Values(Sql("SELECT DISTINCT PriceCategory FROM PineTreeAccessory WHERE PriceCategory<>''"), "PriceCategory");
+        expectedCategories.Add("[전체]");
+        Check(Options(category).SetEquals(expectedCategories), "Accessory categories must match PineTreeAccessory");
+
+        int categoryCount = ((IEnumerable)Get(category, "Items")).Cast<object>().Count();
+        for (int i = 0; i < categoryCount; i++)
         {
-            int id = Convert.ToInt32(device["EquipmentId"]); string name = Convert.ToString(device["EquipmentName"]);
-            var items = ((IEnumerable)Get(equipment, "Items")).Cast<object>().ToList();
-            int index = -1; for (int i = 0; i < items.Count; i++) if (Convert.ToString(items[i]) == name) index = i;
-            Check(index > 0, "Equipment option missing"); Set(equipment, "SelectedIndex", index);
+            Set(category, "SelectedIndex", i);
             await Wait(() => (bool)Get(select, "Enabled"));
-            Check(Convert.ToInt32(view.GetType().GetMethod("GetSelectedEquipmentId", Flags).Invoke(view, null)) == id, "Equipment ID must match selection");
-            var expectedCategories = Values(Sql("SELECT DISTINCT pi.PriceCategory FROM PriceItems pi JOIN PriceItemEquipment pie ON pie.PriceItemSeqNo=pi.SeqNo WHERE pi.IsActive=1 AND pie.EquipmentId=" + id), "PriceCategory");
-            expectedCategories.Add("[전체]");
-            Check(Options(category).SetEquals(expectedCategories), "Category options must match equipment links");
-            Check(expectedCategories.Contains("포맥스&폼보드"), "Common category must be present for both equipment types");
-            var categoryItems = ((IEnumerable)Get(category, "Items")).Cast<object>().ToList();
-            for (int i = 0; i < categoryItems.Count; i++)
-            {
-                Set(category, "SelectedIndex", i); await Wait(() => (bool)Get(select, "Enabled"));
-                string cat = Convert.ToString(Get(category, "Text"));
-                var expectedNames = Values(Query("GetCategoryNames", cat == "[전체]" ? null : cat, id), "CategoryName"); expectedNames.Add("[전체]");
-                Check(Options(categoryName).SetEquals(expectedNames), "Subcategory options must match equipment and category");
-                await Call(view, "LoadPriceItemsAsync");
-                var actual = (DataTable)Field(view, "_priceItems");
-                string catClause = cat == "[전체]" ? "" : " AND pi.PriceCategory='" + cat.Replace("'", "''") + "'";
-                var expected = Sql("SELECT pi.SeqNo FROM PriceItems pi JOIN PriceItemEquipment pie ON pie.PriceItemSeqNo=pi.SeqNo WHERE pi.IsActive=1 AND (pi.CustCode IS NULL OR pi.CustCode='') AND pie.EquipmentId=" + id + catClause);
-                Check(Values(actual, "SeqNo").SetEquals(Values(expected, "SeqNo")), "Grid must match equipment/category/basic customer scope");
-                Check(actual.Rows.Count == Values(actual, "SeqNo").Count, "Common items must not be duplicated");
-            }
-            // Verify server-side combinations against an independent SQL query.
-            var expectedDedicated = Sql("SELECT pi.SeqNo FROM PriceItems pi JOIN PriceItemEquipment pie ON pie.PriceItemSeqNo=pi.SeqNo WHERE pi.IsActive=1 AND pi.CustCode='85' AND pi.PriceItemName LIKE '%현수막%' AND pie.EquipmentId=" + id);
-            Check(Values(Query("GetPriceItemsForCustomer", null, null, "현수막", "85", id), "SeqNo").SetEquals(Values(expectedDedicated, "SeqNo")), "Equipment/name/dedicated-customer combination");
+            string cat = Convert.ToString(Get(category, "Text"));
+            string catClause = cat == "[전체]" ? "" : " AND PriceCategory='" + cat.Replace("'", "''") + "'";
+            var expectedNames = Values(Sql("SELECT DISTINCT CategoryName FROM PineTreeAccessory WHERE CategoryName<>''" + catClause), "CategoryName");
+            expectedNames.Add("[전체]");
+            Check(Options(categoryName).SetEquals(expectedNames), "Accessory subcategories must match the selected category");
+
+            await Call(view, "LoadPriceItemsAsync");
+            var actual = (DataTable)Field(view, "_priceItems");
+            var expected = Sql("SELECT SeqNo FROM PineTreeAccessory WHERE 1=1" + catClause);
+            Check(Values(actual, "SeqNo").SetEquals(Values(expected, "SeqNo")), "Accessory list must use category without an equipment condition");
+            Check(actual.Rows.Count == Values(actual, "SeqNo").Count, "Items must not be duplicated");
         }
-        Set(equipment, "SelectedIndex", 1); Set(equipment, "SelectedIndex", 2); Set(equipment, "SelectedIndex", 1);
-        await Wait(() => (bool)Get(select, "Enabled"));
-        int finalId = Convert.ToInt32(view.GetType().GetMethod("GetSelectedEquipmentId", Flags).Invoke(view, null));
-        var finalCategories = Values(Query("GetPriceCategories", finalId), "PriceCategory"); finalCategories.Add("[전체]");
-        Check(Options(category).SetEquals(finalCategories), "Rapid equipment switches must retain final selection results");
-        Set(equipment, "SelectedIndex", 0); await Wait(() => (bool)Get(select, "Enabled"));
-        await Call(view, "LoadPriceItemsAsync");
-        Check(Values((DataTable)Field(view, "_priceItems"), "SeqNo").SetEquals(Values(Query("GetPriceItemsForCustomer", null, null, "", ""), "SeqNo")), "All equipment must preserve existing search behavior");
-        Console.WriteLine("PASS: " + checks + " equipment cascade and combined-query checks (read-only)");
+
+        foreach (DataRow device in Query("GetEquipment").Rows)
+        {
+            int id = Convert.ToInt32(device["EquipmentId"]);
+            var expected = Sql("SELECT pi.SeqNo FROM PriceItems pi JOIN PriceItemEquipment pie ON pie.PriceItemSeqNo=pi.SeqNo WHERE pi.IsActive=1 AND pi.CustCode='85' AND pi.PriceItemName LIKE '%현수막%' AND pie.EquipmentId=" + id);
+            Check(Values(Query("GetPriceItemsForCustomer", null, null, "현수막", "85", id), "SeqNo").SetEquals(Values(expected, "SeqNo")), "Repository equipment/name/customer filters must remain available");
+        }
+        Console.WriteLine("PASS: " + checks + " accessory search and repository equipment checks (read-only)");
     }
     [STAThread] private static int Main(string[] args)
     {
@@ -99,7 +89,7 @@ internal static class PriceItemEquipmentFilterRegression
         {
             Application.EnableVisualStyles(); Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             app = Assembly.LoadFrom(Path.GetFullPath(args[0])); repo = app.GetType("PineTree.Classes.PriceItemRepository", true);
-            using (var view = (Control)Activator.CreateInstance(app.GetType("PineTree.UserControls.UcPriceItems", true)))
+            using (var view = (Control)Activator.CreateInstance(app.GetType("PineTree.UserControls.UcPriceItemsAccessory", true)))
             using (var form = new Form { ClientSize = new Size(1500, 900), ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Left = -4000, Top = -4000 })
             {
                 view.Dock = DockStyle.Fill; form.Controls.Add(view);
